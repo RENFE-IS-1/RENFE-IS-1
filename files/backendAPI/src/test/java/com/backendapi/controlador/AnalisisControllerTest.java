@@ -23,7 +23,7 @@ import com.backendapi.repositorio.IncidenciaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Tests de integración de AnalisisController (US-030): peticiones HTTP reales contra la aplicación
+ * Tests de integración de AnalisisController (US-030 y US-008): peticiones HTTP reales contra la aplicación
  * completa, con los horarios GTFS reales (la línea C3 existe en ellos).
  *
  * Usa una base de datos H2 en memoria propia (no toca data/usuarios_db) y desactiva la descarga de
@@ -127,5 +127,60 @@ class AnalisisControllerTest {
         mockMvc.perform(get("/api/analisis/incidencias?incidencias=999999")
                         .header("Authorization", iniciarSesion("analista@cercanias.es", "Analista1234!")))
                 .andExpect(status().isNotFound());
+    }
+
+    // ---------- POST /api/analisis/accesibilidad (US-008) ----------
+
+    /** Dos zonas con los horarios reales: junto a Atocha y en un punto sin estaciones cerca. */
+    private static final String CUERPO_ACCESIBILIDAD = """
+            {"fecha": "2026-11-16",
+             "franjas": [{"desde": "07:00", "hasta": "09:00"}],
+             "zonas": [
+               {"nombre": "Atocha", "latitud": 40.4065, "longitud": -3.6908, "radioKm": 0.5},
+               {"nombre": "Sin tren", "latitud": 40.62, "longitud": -4.40, "radioKm": 1}
+             ]}
+            """;
+
+    /** Sin sesión: 401; con un gestor: 403. */
+    @Test
+    void accesibilidad_sinSesionOGestor_daError() throws Exception {
+        mockMvc.perform(post("/api/analisis/accesibilidad").contentType(MediaType.APPLICATION_JSON).content(CUERPO_ACCESIBILIDAD))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/analisis/accesibilidad")
+                        .header("Authorization", iniciarSesion("gestor@cercanias.es", "Gestor1234!"))
+                        .contentType(MediaType.APPLICATION_JSON).content(CUERPO_ACCESIBILIDAD))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * El analista recibe el informe: Atocha tiene estaciones, varias líneas y muchos trenes en hora
+     * punta; el punto sin estaciones cerca sale con baja accesibilidad por el acceso a pie.
+     */
+    @Test
+    void accesibilidad_comoAnalista_devuelveElInforme() throws Exception {
+        mockMvc.perform(post("/api/analisis/accesibilidad")
+                        .header("Authorization", iniciarSesion("analista@cercanias.es", "Analista1234!"))
+                        .contentType(MediaType.APPLICATION_JSON).content(CUERPO_ACCESIBILIDAD))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fechaSolicitada").value("2026-11-16"))
+                .andExpect(jsonPath("$.zonas.length()").value(2))
+                .andExpect(jsonPath("$.zonas[0].acceso.estacionesEnZona").isNotEmpty())
+                .andExpect(jsonPath("$.zonas[0].acceso.lineasEnZona.length()").value(org.hamcrest.Matchers.greaterThan(1)))
+                .andExpect(jsonPath("$.zonas[0].porFranja[0].trenesPorHora").value(org.hamcrest.Matchers.greaterThan(4.0)))
+                .andExpect(jsonPath("$.zonas[0].porFranja[0].bajaAccesibilidad").value(false))
+                .andExpect(jsonPath("$.zonas[1].bajaAccesibilidadEnAlgunaFranja").value(true))
+                .andExpect(jsonPath("$.zonasBajaAccesibilidad[0]").value("Sin tren"))
+                .andExpect(jsonPath("$.comparacionPorFranja['07:00-09:00'][0]").value("Sin tren"))
+                .andExpect(jsonPath("$.umbrales.trenesPorHoraMin").value(4.0))
+                .andExpect(jsonPath("$.limitaciones").isNotEmpty());
+    }
+
+    /** Sin zonas: 400. */
+    @Test
+    void accesibilidad_sinZonas_da400() throws Exception {
+        mockMvc.perform(post("/api/analisis/accesibilidad")
+                        .header("Authorization", iniciarSesion("analista@cercanias.es", "Analista1234!"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"zonas\": []}"))
+                .andExpect(status().isBadRequest());
     }
 }
