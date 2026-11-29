@@ -68,4 +68,19 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long> {
      */
     @Query("SELECT i FROM Incidencia i WHERE i.linea = :linea AND (i.fin IS NULL OR i.fin >= :desde) ORDER BY i.inicio DESC")
     List<Incidencia> buscarActivasYRecientesDeLinea(@Param("linea") String linea, @Param("desde") LocalDateTime desde);
+
+    /**
+     * Devuelve las incidencias que estuvieron activas en algún momento del periodo [desde, hasta):
+     * empezaron antes de "hasta" y no habían terminado antes de "desde" (o siguen activas), de la más
+     * antigua a la más reciente. Lo necesitamos para el análisis de impacto de incidencias (US-030),
+     * que compara un periodo con su periodo de referencia.
+     */
+    @Query("SELECT i FROM Incidencia i WHERE i.inicio < :hasta AND (i.fin IS NULL OR i.fin > :desde) ORDER BY i.inicio")
+    List<Incidencia> buscarSolapadasConPeriodo(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
+    /**
+     * Devuelve la incidencia registrada más antigua. Lo necesitamos en US-030 para saber desde cuándo
+     * hay histórico y, por tanto, si el periodo de referencia está cubierto por los datos.
+     */
+    Optional<Incidencia> findFirstByOrderByInicioAsc();
 }
