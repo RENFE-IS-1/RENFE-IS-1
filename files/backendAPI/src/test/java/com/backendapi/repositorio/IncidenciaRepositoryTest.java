@@ -295,4 +295,34 @@ class IncidenciaRepositoryTest {
         assertEquals("Comentario", leida.getComentario());
         assertTrue(repositorio.findById(grupo.getId()).isPresent());
     }
+
+    // --- buscarActivasYRecientesDeLinea ---
+
+    /**
+     * Comprueba que devuelve las activas de la línea y las finalizadas después de "desde", ordenadas
+     * de la más reciente a la más antigua, sin las finalizadas antiguas ni las de otras líneas.
+     */
+    @Test
+    void buscarActivasYRecientesDeLinea_activasYFinalizadasRecientesOrdenadas() {
+        LocalDateTime desde = BASE.minusHours(24);
+        Incidencia activa = guardar("C3", OrigenIncidencia.DETECCION_PROPIA, null, BASE);
+        Incidencia cerradaReciente = guardarFinalizada("C3", OrigenIncidencia.AVISO_OFICIAL, "A1",
+                BASE.minusHours(5), BASE.minusHours(2));
+        guardarFinalizada("C3", OrigenIncidencia.AVISO_OFICIAL, "A2", BASE.minusHours(30), BASE.minusHours(25));
+        guardar("C4", OrigenIncidencia.DETECCION_PROPIA, null, BASE);
+
+        List<Incidencia> resultado = repositorio.buscarActivasYRecientesDeLinea("C3", desde);
+
+        assertEquals(List.of(activa.getId(), cerradaReciente.getId()),
+                resultado.stream().map(Incidencia::getId).toList());
+    }
+
+    /** Comprueba que una incidencia que terminó justo en el límite "desde" todavía se incluye. */
+    @Test
+    void buscarActivasYRecientesDeLinea_finalizadaJustoEnElLimite_seIncluye() {
+        LocalDateTime desde = BASE.minusHours(24);
+        guardarFinalizada("C3", OrigenIncidencia.AVISO_OFICIAL, "A1", BASE.minusHours(30), desde);
+
+        assertEquals(1, repositorio.buscarActivasYRecientesDeLinea("C3", desde).size());
+    }
 }

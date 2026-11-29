@@ -17,8 +17,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * API de incidencias declaradas por viajeros.
+ * API de incidencias.
  *
+ * - GET /api/incidencias: incidencias activas (y, con ?linea=, las finalizadas recientes). Pública.
  * - POST /api/incidencias: un VIAJERO declara una incidencia.
  * - PUT /api/incidencias/{id}/finalizar: un GESTOR cierra una incidencia declarada.
  * - GET /api/incidencias/tipos: lista cerrada de tipos que se pueden declarar.
@@ -37,6 +38,20 @@ public class IncidenciasController {
     public IncidenciasController(ServicioUsuarios servicioUsuarios, ServicioIncidencias servicioIncidencias) {
         this.servicioUsuarios = servicioUsuarios;
         this.servicioIncidencias = servicioIncidencias;
+    }
+
+    /**
+     * Consulta las incidencias de todos los orígenes (avisos de Renfe, retrasos y declaradas por
+     * viajeros). Lo necesitamos para que la web muestre las incidencias (US-031).
+     * Es pública, sin iniciar sesión: son incidencias del servicio, como los avisos de Renfe.
+     *
+     * - Sin parámetros: todas las activas.
+     * - Con ?linea=C3: las activas de la C3 y las finalizadas en las últimas 24 horas.
+     * Una línea que no existe da 400.
+     */
+    @GetMapping
+    public List<Incidencia> listar(@RequestParam(value = "linea", required = false) String linea) {
+        return servicioIncidencias.listarIncidencias(linea, LocalDateTime.now(MADRID));
     }
 
     /** Datos que envía la web al declarar una incidencia. */

@@ -3,6 +3,9 @@ package com.backendapi.repositorio;
 import com.backendapi.modelo.Incidencia;
 import com.backendapi.modelo.OrigenIncidencia;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,4 +60,12 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long> {
      * incidencias activas de las finalizadas.
      */
     List<Incidencia> findByLineaOrderByInicioDesc(String linea);
+
+    /**
+     * Devuelve las incidencias de una línea que siguen activas o que terminaron después de "desde",
+     * de la más reciente a la más antigua. Lo necesitamos para GET /api/incidencias?linea=...:
+     * US-031 muestra las activas y distingue las finalizadas recientes, sin cargar todo el histórico.
+     */
+    @Query("SELECT i FROM Incidencia i WHERE i.linea = :linea AND (i.fin IS NULL OR i.fin >= :desde) ORDER BY i.inicio DESC")
+    List<Incidencia> buscarActivasYRecientesDeLinea(@Param("linea") String linea, @Param("desde") LocalDateTime desde);
 }

@@ -740,4 +740,38 @@ class ServicioIncidenciasTest {
         assertEquals(ServicioIncidencias.MAX_DESCRIPCION, ServicioIncidencias.descripcionDeAviso(new AvisoOficial(
                 "A", null, "x".repeat(3000), Set.of(), Set.of(), null)).length());
     }
+
+    // =====================================================================
+    // Consulta de incidencias (GET /api/incidencias)
+    // =====================================================================
+
+    /** Sin línea: se devuelven todas las incidencias activas. */
+    @Test
+    void listar_sinLinea_devuelveTodasLasActivas() {
+        List<Incidencia> activas = List.of(new Incidencia("C3", "RETRASO", "...",
+                OrigenIncidencia.DETECCION_PROPIA, null, AHORA));
+        when(repositorio.findByFinIsNullOrderByInicioDesc()).thenReturn(activas);
+
+        assertSame(activas, servicio.listarIncidencias(null, AHORA));
+        assertSame(activas, servicio.listarIncidencias("   ", AHORA));
+    }
+
+    /** Con línea: se normaliza el nombre ("c3" -> "C3") y se piden las activas y las finalizadas de las últimas 24 h. */
+    @Test
+    void listar_conLinea_pideActivasYFinalizadasDeLasUltimas24Horas() {
+        List<Incidencia> deLaC3 = List.of();
+        when(repositorio.buscarActivasYRecientesDeLinea("C3", AHORA.minusHours(24))).thenReturn(deLaC3);
+
+        assertSame(deLaC3, servicio.listarIncidencias("c3", AHORA));
+        verify(repositorio, never()).findByFinIsNullOrderByInicioDesc();
+    }
+
+    /** Una línea que no existe da 400. */
+    @Test
+    void listar_lineaInexistente_error400() {
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () ->
+                servicio.listarIncidencias("C99", AHORA));
+
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
+    }
 }

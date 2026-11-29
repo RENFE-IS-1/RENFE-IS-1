@@ -193,4 +193,55 @@ class IncidenciasControllerTest {
                 .andExpect(jsonPath("$[7].codigo").value("OTRO"))
                 .andExpect(jsonPath("$[7].requiereEspecificacion").value(true));
     }
+
+    // --- GET /api/incidencias ---
+
+    /**
+     * Ciclo completo sin iniciar sesión para consultar: una incidencia declarada en la C5 aparece como
+     * activa; cuando el gestor la cierra deja de salir en la lista general, pero sigue en la de la C5
+     * marcada como finalizada (US-031, criterio 4).
+     */
+    @Test
+    void listar_sinSesion_muestraActivasYFinalizadasRecientesDeLaLinea() throws Exception {
+        MvcResult declarada = declarar(sesionDeViajeroNuevo(), "C5", "AVERIA_TREN");
+        long id = objectMapper.readTree(declarada.getResponse().getContentAsString()).get("id").asLong();
+        String filtro = "$[?(@.id == " + id + ")]";
+
+        mockMvc.perform(get("/api/incidencias"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(filtro + ".activa").value(true));
+        mockMvc.perform(get("/api/incidencias").param("linea", "c5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(filtro + ".linea").value("C5"))
+                .andExpect(jsonPath(filtro + ".nivelConfianza").value("BAJA"));
+
+        mockMvc.perform(put("/api/incidencias/" + id + "/finalizar").header("Authorization", sesionDeGestor()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/incidencias"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(filtro).isEmpty());
+        mockMvc.perform(get("/api/incidencias").param("linea", "C5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(filtro + ".activa").value(false));
+    }
+
+    /** Consultar una línea que no existe da 400. */
+    @Test
+    void listar_lineaInexistente_devuelve400() throws Exception {
+        mockMvc.perform(get("/api/incidencias").param("linea", "C99"))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** Los datos de quien declaró una incidencia no salen en la respuesta pública. */
+    @Test
+    void listar_noExponeDatosDelUsuario() throws Exception {
+        declarar(sesionDeViajeroNuevo(), "C5", "RETRASO");
+
+        mockMvc.perform(get("/api/incidencias").param("linea", "C5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].usuario").doesNotExist())
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andExpect(jsonPath("$[0].declaraciones").doesNotExist());
+    }
 }

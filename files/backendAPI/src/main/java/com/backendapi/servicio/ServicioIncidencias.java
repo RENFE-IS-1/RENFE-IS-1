@@ -66,6 +66,9 @@ public class ServicioIncidencias {
     /** Tipo que se guarda en las incidencias de avisos oficiales: el feed de Renfe no manda título. */
     static final String TIPO_AVISO_OFICIAL = "AVISO_OFICIAL";
 
+    /** Horas durante las que una incidencia finalizada sigue apareciendo al consultar una línea. */
+    static final int HORAS_FINALIZADAS_RECIENTES = 24;
+
     /** Longitud máxima de la descripción de una incidencia: la misma que su columna en Incidencia. */
     static final int MAX_DESCRIPCION = 2000;
 
@@ -229,6 +232,24 @@ public class ServicioIncidencias {
                 repositorio.save(incidencia);
             }
         }
+    }
+
+    /**
+     * Devuelve las incidencias que se muestran al viajero, de la más reciente a la más antigua.
+     * Lo necesitamos para GET /api/incidencias (base de US-031):
+     * - sin línea: todas las incidencias activas de todas las líneas;
+     * - con línea: las activas de esa línea y las que terminaron en las últimas
+     *   HORAS_FINALIZADAS_RECIENTES horas, para poder distinguirlas (criterio 4 de US-031).
+     *
+     * @throws ResponseStatusException 400 si la línea indicada no existe
+     */
+    @Transactional(readOnly = true)
+    public List<Incidencia> listarIncidencias(String linea, LocalDateTime ahora) {
+        if (textoOpcional(linea) == null) {
+            return repositorio.findByFinIsNullOrderByInicioDesc();
+        }
+        return repositorio.buscarActivasYRecientesDeLinea(normalizarLineaExistente(linea),
+                ahora.minusHours(HORAS_FINALIZADAS_RECIENTES));
     }
 
     /**
