@@ -1,1 +1,2 @@
-stop_times.txt filter=lfs diff=lfs merge=lfs -text
+# Ya no se usa Git LFS (US-033): los horarios GTFS no se guardan en el repositorio, la app los
+# descarga de Renfe y los deja en files/backendAPI/data/gtfs_descargado/ (en .gitignore).

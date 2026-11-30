@@ -30,6 +30,8 @@ public class ConsultaLlegadas {
 
     public ConsultaLlegadas(RedTransporte red) {
         this.red = red;
+        // US-033: con horarios nuevos, las últimas paradas guardadas ya no valen
+        red.alCambiarHorarios(ultimaParadaPorViaje::clear);
     }
 
     /** Próximas llegadas de todas las líneas. */
@@ -42,6 +44,11 @@ public class ConsultaLlegadas {
      * ordenadas por hora. Si {@code filtroLinea} no es null, solo se incluyen las de esa línea.
      */
     public List<Llegada> proximasLlegadas(Estacion estacion, LocalDateTime desde, int maximo, String filtroLinea) {
+        // Con el cerrojo de lectura, un cambio de horarios (US-033) espera a que acabe la consulta
+        return red.leerHorarios(() -> calcularLlegadas(estacion, desde, maximo, filtroLinea));
+    }
+
+    private List<Llegada> calcularLlegadas(Estacion estacion, LocalDateTime desde, int maximo, String filtroLinea) {
         List<Llegada> resultado = new ArrayList<>();
         if (estacion == null || maximo <= 0) return resultado;
 
@@ -92,6 +99,10 @@ public class ConsultaLlegadas {
     }
 
     public Map<String, Set<String>> lineasYSentidos(Estacion estacion, LocalDate fecha, String filtroLinea) {
+        return red.leerHorarios(() -> calcularLineasYSentidos(estacion, fecha, filtroLinea));
+    }
+
+    private Map<String, Set<String>> calcularLineasYSentidos(Estacion estacion, LocalDate fecha, String filtroLinea) {
         Map<String, Set<String>> resultado = new TreeMap<>(ConsultaLlegadas::compararLineas);
         if (estacion == null) return resultado;
 

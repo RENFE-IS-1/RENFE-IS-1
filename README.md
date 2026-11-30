@@ -28,18 +28,18 @@ Nota: para ejecutar los tests desde Eclipse, hay que abrir el proyecto de forma 
 
 -- OMITIR --
 
-Ya NO hay que descargar el zip de https://data.renfe.com/dataset/horarios-cercanias: los txt están en `files/backendAPI/data/`.
-Recordad hacer refresh en la carpeta mas exterior al hacer pull para que se cargen los archivos
+## Horarios GTFS (US-033)
 
-------------
+Los horarios ya NO están en el repositorio ni se usa Git LFS. La app los descarga sola del portal de Renfe (`renfe.gtfs.url` en `application.properties`):
 
-He cambiado que ya no hace falta descargar el zip manualmente ni nada pues se descarga automaticamente como el resto del repo. La unica diferencia es que el repositorio guarda un puntero al txt en vez del txt como tal.
-
-De todas formas solo podemos utilzar el lfs con un maximo de 1 GB de descarga y como el txt ya pesa como 400 Mb solo podemos hacer dos clonaciones por mes. En principio los git pull y git push no deberian afectar o sumar a este maximo. Si no siempre se puede quitar.
+* **Al arrancar y cada día a las 04:00** comprueba hasta qué día valen los horarios. Descarga el ZIP si quedan menos de 7 días o si la copia tiene más de una semana; si falla, sigue con los que tenía y lo reintenta al día siguiente.
+* La copia buena se guarda en `files/backendAPI/data/gtfs_descargado/` (unos 300 MB, en `.gitignore`). La primera vez que arranques la app, espera unos segundos a que aparezca en consola `Horarios GTFS actualizados`.
+* `http://localhost:8080/api/estado-datos` dice hasta cuándo valen los horarios y de dónde salen. La web avisa si van a caducar o han caducado.
+* Si quieres trabajar sin Internet, puedes dejar los `.txt` del GTFS en `files/backendAPI/data/` (carpeta `renfe.datos`): se usan cuando no hay copia descargada.
 
 
 ## Backend (API REST con Spring Boot)
-El proyecto `files/backendAPI` expone nuestras clases como una API web y sirve la web. Lee los horarios GTFS de `files/backendAPI/data` (se cambia con `renfe.datos` en `application.properties`).
+El proyecto `files/backendAPI` expone nuestras clases como una API web y sirve la web. Descarga los horarios GTFS de Renfe por sí sola (ver "Horarios GTFS").
 
 1. En Eclipse: **File → Import… → Maven → Existing Maven Projects** → `files/backendAPI` → **Finish**. La primera vez descarga las dependencias (un par de minutos).
 2. Abre `com.backendapi.BackendApiApplication` → clic derecho → **Run As → Java Application** (o **Spring Boot App** si tienes Spring Tools).
@@ -52,7 +52,7 @@ Todo el código está en `files/backendAPI/src/main/java` (`modelo`, `consultas`
 * `files/backendAPI/src/main/java`: código fuente de la aplicación (API REST con Spring Boot).
 * `files/backendAPI/src/main/resources/static`: web (`index.html`) y mapa de Cercanías.
 * `files/backendAPI/src/test`: pruebas JUnit.
-* `files/backendAPI/data`: horarios GTFS de Renfe (`stop_times.txt` va con Git LFS).
+* `files/backendAPI/data`: base de datos local y horarios GTFS que descarga la app (`gtfs_descargado/`); no se suben al repositorio.
 * `/docs`: Documentación adicional y memorias.
 
 ## Autores

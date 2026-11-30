@@ -23,23 +23,89 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Supplier;
 
 public class RedTransporte {
-    private Map<String, Estacion> estacionesById = new HashMap<>();
-    private Map<String, Estacion> estacionesByName = new HashMap<>();
-    private Map<String, Linea> lineasById = new HashMap<>();
-    private Map<String, Viaje> viajesById = new HashMap<>();
+    private volatile Map<String, Estacion> estacionesById = new HashMap<>();
+    private volatile Map<String, Estacion> estacionesByName = new HashMap<>();
+    private volatile Map<String, Linea> lineasById = new HashMap<>();
+    private volatile Map<String, Viaje> viajesById = new HashMap<>();
     
-    private Map<String, List<ParadaHorario>> paradasPorEstacion = new HashMap<>();
-    private Map<String, List<ParadaHorario>> paradasPorViaje = new HashMap<>();
-    private Map<String, Set<Linea>> lineasPorEstacion = new HashMap<>();
-    private Map<String, List<Transbordo>> transbordosPorEstacion = new HashMap<>();
+    private volatile Map<String, List<ParadaHorario>> paradasPorEstacion = new HashMap<>();
+    private volatile Map<String, List<ParadaHorario>> paradasPorViaje = new HashMap<>();
+    private volatile Map<String, Set<Linea>> lineasPorEstacion = new HashMap<>();
+    private volatile Map<String, List<Transbordo>> transbordosPorEstacion = new HashMap<>();
 
     // Calendario de servicios (calendar.txt / calendar_dates.txt)
-    private Map<String, ServicioCalendario> calendarioPorServicio = new HashMap<>();
-    private LocalDate inicioValidez;
-    private LocalDate finValidez;
-    private Instant fechaDatos; // fecha de los archivos de datos cargados
+    private volatile Map<String, ServicioCalendario> calendarioPorServicio = new HashMap<>();
+    private volatile LocalDate inicioValidez;
+    private volatile LocalDate finValidez;
+    private volatile Instant fechaDatos; // fecha de los archivos de datos cargados
+
+    // --- CAMBIO DE HORARIOS SIN PARAR LA APP (US-033) ---
+    // Los campos de arriba son volatile y se sustituyen todos a la vez en reemplazarHorarios(), con
+    // el cerrojo de escritura. Las búsquedas que hacen muchas lecturas seguidas (rutas, llegadas)
+    // usan leerHorarios(), con el cerrojo de lectura: así terminan con la red con la que empezaron y
+    // nunca mezclan horarios viejos y nuevos. Es como cambiar el horario impreso de una estación:
+    // se espera a que nadie lo esté leyendo, se cambia de golpe y se sigue.
+    private final ReentrantReadWriteLock cerrojoHorarios = new ReentrantReadWriteLock();
+    private final List<Runnable> alCambiarHorarios = new CopyOnWriteArrayList<>();
+    private volatile long versionHorarios = 0;
+
+    /**
+     * Ejecuta una consulta con los horarios bloqueados para lectura: si mientras tanto llegan
+     * horarios nuevos, el cambio espera a que la consulta termine. Se puede anidar.
+     */
+    public <T> T leerHorarios(Supplier<T> consulta) {
+        cerrojoHorarios.readLock().lock();
+        try {
+            return consulta.get();
+        } finally {
+            cerrojoHorarios.readLock().unlock();
+        }
+    }
+
+    /**
+     * Registra una acción que se ejecuta cada vez que se cambian los horarios, mientras nadie los
+     * está leyendo. La usan las clases que guardan cálculos hechos con los horarios (el buscador de
+     * rutas y la consulta de llegadas) para vaciarlos.
+     */
+    public void alCambiarHorarios(Runnable accion) {
+        alCambiarHorarios.add(accion);
+    }
+
+    /** Número que aumenta en 1 cada vez que se cambian los horarios (0 = los cargados al arrancar). */
+    public long getVersionHorarios() { return versionHorarios; }
+
+    /**
+     * US-033: sustituye los horarios (estaciones, líneas, viajes, paradas, transbordos y calendario)
+     * por los de otra red ya cargada, sin parar la app. Los datos en tiempo real se conservan. La red
+     * {@code nueva} no se debe seguir usando después.
+     */
+    public void reemplazarHorarios(RedTransporte nueva) {
+        cerrojoHorarios.writeLock().lock();
+        try {
+            estacionesById = nueva.estacionesById;
+            estacionesByName = nueva.estacionesByName;
+            lineasById = nueva.lineasById;
+            viajesById = nueva.viajesById;
+            paradasPorEstacion = nueva.paradasPorEstacion;
+            paradasPorViaje = nueva.paradasPorViaje;
+            lineasPorEstacion = nueva.lineasPorEstacion;
+            transbordosPorEstacion = nueva.transbordosPorEstacion;
+            calendarioPorServicio = nueva.calendarioPorServicio;
+            inicioValidez = nueva.inicioValidez;
+            finValidez = nueva.finValidez;
+            fechaDatos = nueva.fechaDatos;
+            recorridoCompletoCache.clear();
+            versionHorarios++;
+            for (Runnable accion : alCambiarHorarios) accion.run();
+        } finally {
+            cerrojoHorarios.writeLock().unlock();
+        }
+    }
 
     // --- TIEMPO REAL (GTFS-RT de Renfe) ---
     // Lo rellena ClienteApiRenfe y ActualizadorTiempoReal lo vuelve a pedir cada minuto. Cada

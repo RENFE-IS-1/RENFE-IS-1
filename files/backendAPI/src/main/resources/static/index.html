@@ -219,6 +219,14 @@
         </div>
     </header>
 
+    <!-- US-033: aviso si los horarios están a punto de caducar (amarillo) o ya han caducado (rojo) -->
+    <div id="avisoHorarios" class="hidden" role="alert">
+        <div class="max-w-6xl mx-auto px-4 py-2 text-sm font-semibold flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span id="textoAvisoHorarios"></span>
+        </div>
+    </div>
+
     <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
         <!-- PESTAÑA RUTAS -->
         <div id="sec-rutas" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -2130,7 +2138,32 @@
             return fechaIso.includes('T') ? fechaIso.split('T')[1].substring(0, 5) : fechaIso.substring(0, 5);
         }
 
+        // US-033: pregunta al servidor si los horarios están al día y, si no, enseña el aviso
+        async function comprobarEstadoHorarios() {
+            const aviso = document.getElementById('avisoHorarios');
+            try {
+                const res = await fetch('/api/estado-datos');
+                if (!res.ok) return;
+                const estado = await res.json();
+                const estilos = {
+                    POR_CADUCAR: 'bg-amber-100 text-amber-900 border-b border-amber-300',
+                    CADUCADO: 'bg-red-600 text-white',
+                    SIN_DATOS: 'bg-red-600 text-white'
+                };
+                if (!estilos[estado.estado]) {
+                    aviso.className = 'hidden';
+                    return;
+                }
+                aviso.className = estilos[estado.estado];
+                document.getElementById('textoAvisoHorarios').textContent = estado.mensaje;
+            } catch (e) {
+                // Si no se puede comprobar no se enseña nada: las rutas dirán si hay algún error
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', async () => {
+            comprobarEstadoHorarios();
+            setInterval(comprobarEstadoHorarios, 30 * 60 * 1000); // cada media hora
             actualizarBotonHeaderUsuario();
             await cargarDatosUsuarioLogueado();
             setCriterio('tiempo');

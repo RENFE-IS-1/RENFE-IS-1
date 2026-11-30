@@ -2,7 +2,8 @@ package com.backendapi;
 
 import consultas.BuscadorEstaciones;
 import consultas.ConsultaLlegadas;
-import loader.GTFSLoader;
+import loader.AlmacenGTFS;
+import loader.DescargadorGTFS;
 import modelo.Estacion;
 import repositorio.RedTransporte;
 import servicio.ServicioBuscadorRutas;
@@ -10,7 +11,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import java.io.File;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -21,22 +21,32 @@ import java.util.List;
 @Configuration
 public class ConfiguracionRed {
 
+    /**
+     * US-033: dónde están los horarios en disco. renfe.datos es la copia del repositorio y
+     * renfe.gtfs.directorio la carpeta donde la app guarda los que descarga de Renfe.
+     */
     @Bean
-    public RedTransporte redTransporte(@Value("${renfe.datos}") String directorio) {
-        String ruta = new File(directorio).getAbsolutePath();
-        File stopTimes = new File(directorio, "stop_times.txt");
-        if (stopTimes.isFile() && stopTimes.length() < 10_000) {
-            throw new IllegalStateException("stop_times.txt pesa " + stopTimes.length()
-                    + " bytes: es un puntero de Git LFS, no los datos. Ejecuta 'git lfs pull'.");
-        }
+    public AlmacenGTFS almacenGTFS(@Value("${renfe.datos}") String directorio,
+                                   @Value("${renfe.gtfs.directorio:data/gtfs_descargado}") String descargas) {
+        return new AlmacenGTFS(directorio, descargas);
+    }
 
-        RedTransporte red = new RedTransporte();
-        new GTFSLoader().cargarDesdeDirectorio(directorio, red);
-        if (red.getAllEstaciones().isEmpty()) {
-            throw new IllegalStateException("No se han cargado datos desde " + ruta
-                    + ". Revisa renfe.datos en application.properties.");
-        }
-        return red;
+    /** Descarga el ZIP de Renfe con un tiempo de espera y unos tamaños máximos (US-033). */
+    @Bean
+    public DescargadorGTFS descargadorGTFS(@Value("${renfe.gtfs.timeout-ms:60000}") long timeoutMs,
+                                           @Value("${renfe.gtfs.max-mb-zip:100}") long maxMbZip,
+                                           @Value("${renfe.gtfs.max-mb-descomprimido:1024}") long maxMbDescomprimido) {
+        return new DescargadorGTFS(timeoutMs, maxMbZip * 1024 * 1024, maxMbDescomprimido * 1024 * 1024);
+    }
+
+    /**
+     * Horarios con los que arranca la app: la última copia descargada o, si no hay, la del
+     * repositorio. Si no hay ninguna, la app arranca sin horarios (con un aviso) y
+     * ActualizadorHorarios los descarga en cuanto puede.
+     */
+    @Bean
+    public RedTransporte redTransporte(AlmacenGTFS almacen) {
+        return almacen.cargarAlArrancar();
     }
 
     @Bean

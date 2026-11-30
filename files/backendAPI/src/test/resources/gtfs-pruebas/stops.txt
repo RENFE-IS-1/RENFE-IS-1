@@ -1,0 +1,7 @@
+stop_id,stop_name,stop_lat,stop_lon,wheelchair_boarding
+18000,Madrid-Atocha Cercanías,40.4066191,-3.6894391,1
+18001,Delicias,40.4004,-3.6935,1
+17000,Sol,40.4168,-3.7038,1
+10000,Madrid-Chamartín,40.4720,-3.6828,1
+35400,Getafe Centro,40.3089,-3.7299,1
+60100,Coslada,40.4237,-3.5580,1

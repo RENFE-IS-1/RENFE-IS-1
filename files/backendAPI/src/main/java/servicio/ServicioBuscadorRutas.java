@@ -196,6 +196,16 @@ public class ServicioBuscadorRutas {
 
     public ServicioBuscadorRutas(RedTransporte red) {
         this.red = red;
+        // US-033: si llegan horarios nuevos, los índices se vuelven a construir en la siguiente búsqueda
+        red.alCambiarHorarios(this::reiniciarIndices);
+    }
+
+    /** Borra los índices hechos con los horarios anteriores (se llama al cambiar los horarios). */
+    private synchronized void reiniciarIndices() {
+        recorridos = null;
+        recorridosPorEstacion = null;
+        horariosPorEstacionYLinea.clear();
+        viajesPorBloque.clear();
     }
 
     /** Rutas saliendo ahora (hora de Madrid). */
@@ -213,6 +223,11 @@ public class ServicioBuscadorRutas {
      * día. Se devuelven ordenadas por hora de llegada (la primera es la que llega antes).
      */
     public List<Ruta> buscarRutas(Estacion origen, Estacion destino, LocalDateTime salida) {
+        // Con el cerrojo de lectura, un cambio de horarios (US-033) espera a que acabe la búsqueda
+        return red.leerHorarios(() -> buscarRutasConHorarios(origen, destino, salida));
+    }
+
+    private List<Ruta> buscarRutasConHorarios(Estacion origen, Estacion destino, LocalDateTime salida) {
         List<Ruta> opciones = new ArrayList<>();
         if (origen == null || destino == null || salida == null
                 || origen.getId().equals(destino.getId())) return opciones;

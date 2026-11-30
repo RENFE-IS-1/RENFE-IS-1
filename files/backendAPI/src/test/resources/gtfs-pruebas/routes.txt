@@ -1,0 +1,4 @@
+route_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+10T0001C3,C3,Aranjuez-Chamartín,2,8A2B9E,FFFFFF
+10T0002C5,C5,Getafe-Atocha,2,FFBA00,FFFFFF
+10T0003C1,C1,Atocha-Coslada,2,75B6E0,FFFFFF

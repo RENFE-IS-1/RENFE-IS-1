@@ -117,6 +117,11 @@ public class ServicioAccesibilidadZonas {
      * @throws ResponseStatusException 403 si no es ANALISTA; 400 si la petición no es válida
      */
     public InformeAccesibilidadZonas analizar(Usuario usuario, SolicitudAccesibilidad solicitud, LocalDate hoy) {
+        // Todo el análisis con los mismos horarios, aunque lleguen unos nuevos a mitad (US-033)
+        return red.leerHorarios(() -> analizarConHorarios(usuario, solicitud, hoy));
+    }
+
+    private InformeAccesibilidadZonas analizarConHorarios(Usuario usuario, SolicitudAccesibilidad solicitud, LocalDate hoy) {
         if (usuario.getRol() != RolUsuario.ANALISTA) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un analista puede consultar el análisis de accesibilidad.");
         }

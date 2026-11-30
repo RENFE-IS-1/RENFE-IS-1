@@ -21,6 +21,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @SpringBootTest(properties = {
         "renfe.api.activo=false",
+        // Horarios inventados (US-033: ya no hay horarios reales en el repositorio)
+        "renfe.datos=src/test/resources/gtfs-pruebas/",
+        "renfe.gtfs.directorio=target/gtfs-pruebas-descargas",
         "spring.datasource.url=jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1"
 })
 class AuthControllerTest {

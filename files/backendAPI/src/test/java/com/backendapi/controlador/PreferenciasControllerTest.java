@@ -19,7 +19,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = "renfe.api.activo=false")
+@SpringBootTest(properties = {"renfe.api.activo=false", "renfe.datos=src/test/resources/gtfs-pruebas/", "renfe.gtfs.directorio=target/gtfs-pruebas-descargas"})
 class PreferenciasControllerTest {
 
     @Autowired

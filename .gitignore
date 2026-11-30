@@ -1,8 +1,6 @@
-# Ignorar todos los archivos dentro de la carpeta
-data/horarios_cercanias/*
-
-# Evitar ignorar el archivo .gitkeep para que Git suba la carpeta
-!data/horarios_cercanias/.gitkeep
+# Horarios GTFS de Renfe (US-033): la app los descarga sola, no se suben al repositorio
+files/backendAPI/data/*.txt
+files/backendAPI/data/gtfs_descargado/
 
 # Compiled class file
 *.class
