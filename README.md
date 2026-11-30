@@ -3,6 +3,11 @@
 ## Descripción
 Aplicación para la planificación de rutas y consulta de horarios de la red de transporte. Análisis de datos y mejoras del servicio.
 
+## Documentación y seguimiento
+
+* [Wiki del proyecto](https://github.com/RENFE-IS-1/RENFE-IS-1/wiki): historias de usuario, planificación, riesgos y memoria.
+* [Kanban del proyecto](https://github.com/orgs/RENFE-IS-1/projects/1): estado de historias y tareas.
+
 ## Requisitos Previos
 * [Lenguaje y versión exacta: ] Java 17
 * [Librerías o dependencias externas necesarias: ] a ver que programas usamos Eclipse 2026 y JDK25
