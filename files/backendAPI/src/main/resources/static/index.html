@@ -2053,7 +2053,10 @@
         // ====================================================================================
 
         // Líneas que se pueden elegir al filtrar y al declarar: las del plano más los ramales.
-        const LINEAS_INCIDENCIAS = ['C1', 'C2', 'C3', 'C4', 'C4a', 'C4b', 'C5', 'C7', 'C8', 'C8a', 'C8b', 'C9', 'C10'];
+        // Revisión: tienen que existir en los horarios de Renfe (route_short_name), porque el servidor
+        // rechaza con 400 las que no. "C8" a secas no existe (solo C8a y C8b): elegirla daba error
+        // al filtrar y al declarar.
+        const LINEAS_INCIDENCIAS = ['C1', 'C2', 'C3', 'C4', 'C4a', 'C4b', 'C5', 'C7', 'C8a', 'C8b', 'C9', 'C10'];
 
         // Texto e icono de cada origen, para que el viajero sepa de dónde sale cada incidencia.
         const ORIGENES_INCIDENCIA = {
