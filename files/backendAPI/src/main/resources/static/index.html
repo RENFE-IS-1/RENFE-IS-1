@@ -2138,13 +2138,36 @@
             return fechaIso.includes('T') ? fechaIso.split('T')[1].substring(0, 5) : fechaIso.substring(0, 5);
         }
 
-        // US-033: pregunta al servidor si los horarios están al día y, si no, enseña el aviso
+        // US-033: mientras no hay horarios (la app los está descargando de Renfe, tarda alrededor de un
+        // minuto) se vuelve a preguntar cada pocos segundos, en vez de cada media hora.
+        const INTERVALO_SIN_DATOS_MS = 10 * 1000;
+        let temporizadorSinDatos = null;
+
+        // Empieza a preguntar a menudo por el estado de los horarios mientras no haya ninguno cargado.
+        // Lo necesitamos para que la página no se quede vacía hasta que el usuario la recargue a mano.
+        function esperarHorarios() {
+            if (temporizadorSinDatos === null) {
+                temporizadorSinDatos = setInterval(comprobarEstadoHorarios, INTERVALO_SIN_DATOS_MS);
+            }
+        }
+
+        // US-033: pregunta al servidor si los horarios están al día y, si no, enseña el aviso.
+        // Si la página se abrió sin horarios y ya han llegado, la recarga para que estaciones,
+        // rutas y mapa se carguen con los datos nuevos.
         async function comprobarEstadoHorarios() {
             const aviso = document.getElementById('avisoHorarios');
             try {
                 const res = await fetch('/api/estado-datos');
                 if (!res.ok) return;
                 const estado = await res.json();
+                if (estado.estado === 'SIN_DATOS') {
+                    esperarHorarios();
+                } else if (temporizadorSinDatos !== null) {
+                    clearInterval(temporizadorSinDatos);
+                    temporizadorSinDatos = null;
+                    location.reload();
+                    return;
+                }
                 const estilos = {
                     POR_CADUCAR: 'bg-amber-100 text-amber-900 border-b border-amber-300',
                     CADUCADO: 'bg-red-600 text-white',
@@ -2155,7 +2178,9 @@
                     return;
                 }
                 aviso.className = estilos[estado.estado];
-                document.getElementById('textoAvisoHorarios').textContent = estado.mensaje;
+                document.getElementById('textoAvisoHorarios').textContent = estado.estado === 'SIN_DATOS'
+                    ? estado.mensaje + ' Se están descargando; la página se actualizará sola en cuanto estén listos.'
+                    : estado.mensaje;
             } catch (e) {
                 // Si no se puede comprobar no se enseña nada: las rutas dirán si hay algún error
             }
