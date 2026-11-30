@@ -1,4 +1,4 @@
-# Horarios GTFS de Renfe (US-033): la app los descarga sola, no se suben al repositorio
+﻿# Horarios GTFS de Renfe (US-033): la app los descarga sola, no se suben al repositorio
 files/backendAPI/data/*.txt
 files/backendAPI/data/gtfs_descargado/
 
@@ -32,7 +32,7 @@ jcode-windows-x86_64.exe
 %WIKI_DIR%
 RENFE-IS-1.wiki
 .metadata/
-# Proyecto antiguo de terminal (ya no está en el repositorio): que Eclipse no vuelva a subir nada
+# Proyecto antiguo de terminal (ya no estÃ¡ en el repositorio): que Eclipse no vuelva a subir nada
 files/Java/
 
 # Base de datos local de usuarios H2 (R12)

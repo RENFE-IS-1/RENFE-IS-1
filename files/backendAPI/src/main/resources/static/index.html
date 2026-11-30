@@ -208,6 +208,10 @@
                     <button type="button" aria-controls="sec-incidencias" aria-pressed="false" onclick="cambiarPestana('incidencias')" id="tab-incidencias" class="tab-btn px-3.5 py-2 rounded-lg">
                         <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Incidencias
                     </button>
+                    <!-- Solo se muestra a los usuarios con rol ANALISTA (US-008, US-030) -->
+                    <button type="button" aria-controls="sec-analisis" aria-pressed="false" onclick="cambiarPestana('analisis')" id="tab-analisis" class="tab-btn hidden px-3.5 py-2 rounded-lg">
+                        <i class="fa-solid fa-chart-column mr-1.5"></i>Análisis
+                    </button>
                 </nav>
 
                 <!-- Botón de Cuenta / Inicio de Sesión (US-013) -->
@@ -551,6 +555,123 @@
                 <div id="listaIncidencias" class="space-y-3" aria-live="polite" aria-atomic="false"></div>
             </section>
         </div>
+
+        <!-- PESTAÑA ANÁLISIS (solo analistas: US-030 y US-008) -->
+        <div id="sec-analisis" class="hidden space-y-6">
+            <div class="card-surface rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-column text-[#E2001A]"></i> Análisis de movilidad
+                    </h2>
+                    <p class="text-xs text-slate-500">Herramientas para analistas: impacto de las incidencias y zonas mal comunicadas.</p>
+                </div>
+                <div class="flex w-full md:w-auto bg-slate-100 p-1 rounded-xl text-xs font-bold" role="group" aria-label="Tipo de análisis">
+                    <button type="button" id="subtab-impacto" aria-pressed="true" onclick="cambiarSubpestanaAnalisis('impacto')"
+                        class="subtab-analisis flex-1 md:flex-none px-3.5 py-2 rounded-lg bg-white text-[#E2001A] shadow-xs">
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i>Impacto de incidencias
+                    </button>
+                    <button type="button" id="subtab-zonas" aria-pressed="false" onclick="cambiarSubpestanaAnalisis('zonas')"
+                        class="subtab-analisis flex-1 md:flex-none px-3.5 py-2 rounded-lg text-slate-600">
+                        <i class="fa-solid fa-map-location-dot mr-1"></i>Zonas mal comunicadas
+                    </button>
+                </div>
+            </div>
+
+            <!-- Impacto de incidencias (US-030) -->
+            <div id="analisis-impacto" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <section class="lg:col-span-4 card-surface rounded-2xl p-6">
+                    <h3 class="text-sm font-bold text-slate-800 mb-1">Periodo y línea</h3>
+                    <p class="text-xs text-slate-500 mb-4">Sin fechas se analizan los últimos 7 días y se comparan con la semana anterior.</p>
+                    <form class="space-y-4" onsubmit="event.preventDefault(); analizarImpactoIncidencias();">
+                        <div>
+                            <label for="impactoDesde" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Desde</label>
+                            <input type="datetime-local" id="impactoDesde" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                        </div>
+                        <div>
+                            <label for="impactoHasta" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Hasta</label>
+                            <input type="datetime-local" id="impactoHasta" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                        </div>
+                        <div>
+                            <label for="impactoLinea" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Línea</label>
+                            <select id="impactoLinea" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
+                        </div>
+                        <button type="submit" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-magnifying-glass-chart"></i> Analizar
+                        </button>
+                    </form>
+                </section>
+                <section id="resultadoImpacto" class="lg:col-span-8 space-y-4 min-w-0" aria-live="polite">
+                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                        <i class="fa-solid fa-chart-line text-3xl mb-2"></i>
+                        <p>Elige un periodo y pulsa «Analizar».</p>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Zonas mal comunicadas (US-008) -->
+            <div id="analisis-zonas" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <section class="lg:col-span-4 card-surface rounded-2xl p-6 space-y-5">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 mb-1">Zonas a comparar</h3>
+                        <p class="text-xs text-slate-500 mb-3">Cada zona es un círculo alrededor de una estación.</p>
+                        <datalist id="listaEstacionesAnalisis"></datalist>
+                        <div class="flex gap-2">
+                            <div class="flex-1 min-w-0">
+                                <label for="zonaEstacion" class="sr-only">Estación central de la zona</label>
+                                <input type="text" id="zonaEstacion" list="listaEstacionesAnalisis" placeholder="Estación (p. ej. Getafe Centro)"
+                                    class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                            </div>
+                            <div class="w-20">
+                                <label for="zonaRadio" class="sr-only">Radio en kilómetros</label>
+                                <input type="number" id="zonaRadio" value="1" min="0.1" max="10" step="0.1" title="Radio en km"
+                                    class="w-full px-2 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                            </div>
+                        </div>
+                        <button type="button" onclick="anadirZonaAnalisis()" class="mt-2 w-full text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 py-2 rounded-xl font-bold transition">
+                            <i class="fa-solid fa-plus mr-1"></i>Añadir zona (radio en km)
+                        </button>
+                        <ul id="listaZonasAnalisis" class="mt-3 space-y-1.5 text-xs"></ul>
+                    </div>
+                    <div>
+                        <label for="zonasFecha" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Día de los horarios</label>
+                        <input type="date" id="zonasFecha" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                    </div>
+                    <div>
+                        <p class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Franjas horarias</p>
+                        <div id="listaFranjasAnalisis" class="space-y-1.5"></div>
+                        <button type="button" onclick="anadirFranjaAnalisis()" class="mt-2 text-xs text-[#E2001A] font-bold hover:underline">
+                            <i class="fa-solid fa-plus mr-1"></i>Añadir franja
+                        </button>
+                    </div>
+                    <div>
+                        <label for="zonasDestino" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Destino de interés (opcional)</label>
+                        <input type="text" id="zonasDestino" list="listaEstacionesAnalisis" placeholder="p. ej. Sol"
+                            class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                    </div>
+                    <details class="text-xs">
+                        <summary class="cursor-pointer font-bold text-slate-600">Umbrales de baja accesibilidad</summary>
+                        <div class="grid grid-cols-1 gap-2 mt-2">
+                            <label class="flex items-center justify-between gap-2">Acceso a pie máx. (min)
+                                <input type="number" id="umbralAcceso" value="15" min="1" class="w-20 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg"></label>
+                            <label class="flex items-center justify-between gap-2">Trenes por hora mín.
+                                <input type="number" id="umbralTrenes" value="4" min="0.5" step="0.5" class="w-20 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg"></label>
+                            <label class="flex items-center justify-between gap-2">Tiempo al destino máx. (min)
+                                <input type="number" id="umbralDestino" value="60" min="1" class="w-20 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg"></label>
+                        </div>
+                    </details>
+                    <button type="button" onclick="analizarZonasMalComunicadas()" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i> Analizar zonas
+                    </button>
+                    <p id="mensajeZonasAnalisis" class="hidden text-xs font-semibold text-red-700" role="alert"></p>
+                </section>
+                <section id="resultadoZonas" class="lg:col-span-8 space-y-4 min-w-0" aria-live="polite">
+                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                        <i class="fa-solid fa-map-location-dot text-3xl mb-2"></i>
+                        <p>Añade una o varias zonas y pulsa «Analizar zonas».</p>
+                    </div>
+                </section>
+            </div>
+        </div>
     </main>
 
     <!-- PIE DE PÁGINA -->
@@ -756,6 +877,8 @@
             }
             // Incidencias: al entrar o salir de la sesión cambia quién puede declarar o cerrar
             actualizarPanelIncidenciasSegunSesion();
+            // Análisis: la pestaña solo existe para los analistas
+            actualizarPestanaAnalisisSegunSesion();
         }
 
         async function cargarDatosUsuarioLogueado() {
@@ -1205,7 +1328,7 @@
         // FUNCIONES DE RUTAS, LLEGADAS, ESTACIONES Y MAPA
         // ====================================================================================
         function cambiarPestana(pestana) {
-            ['rutas', 'llegadas', 'estaciones', 'mapa', 'incidencias'].forEach(p => {
+            ['rutas', 'llegadas', 'estaciones', 'mapa', 'incidencias', 'analisis'].forEach(p => {
                 document.getElementById(`sec-${p}`).classList.add('hidden');
                 document.getElementById(`tab-${p}`).classList.remove('active');
                 document.getElementById(`tab-${p}`).setAttribute('aria-pressed', String(p === pestana));
@@ -1219,6 +1342,7 @@
             }
             if (pestana === 'mapa') { renderMapaLineas(); iniciarTrenesMapa(); } else { pararTrenesMapa(); }
             if (pestana === 'incidencias') abrirPestanaIncidencias();
+            if (pestana === 'analisis') abrirPestanaAnalisis();
         }
 
         function setCriterio(c) {
@@ -2458,6 +2582,464 @@
             } catch (_) {
                 alert('No se ha podido conectar con el servidor.');
             }
+        }
+
+        // ==========================================
+        // ANÁLISIS DE MOVILIDAD (solo analistas: US-030 y US-008)
+        // ==========================================
+
+        // Mensajes por código de error, para cuando el servidor no manda el suyo
+        const MENSAJES_ERROR_ANALISIS = {
+            400: 'Revisa los datos del análisis: alguno no es válido.',
+            401: 'Tu sesión ha caducado. Inicia sesión de nuevo como analista.',
+            403: 'Este análisis solo está disponible para analistas.',
+            404: 'Alguna de las incidencias indicadas no existe.'
+        };
+        // Límites del servidor (ServicioAccesibilidadZonas), comprobados antes de enviar
+        const MAX_ZONAS_ANALISIS = 20;
+        const MAX_FRANJAS_ANALISIS = 6;
+        const RADIO_MAX_ANALISIS_KM = 10;
+
+        let zonasAnalisis = [];
+        let franjasAnalisis = [{ desde: '07:00', hasta: '09:00' }, { desde: '17:00', hasta: '19:00' }];
+        let estacionesAnalisis = [];
+        let analisisInicializado = false;
+
+        /** Indica si la sesión es de un analista; decide si se muestra la pestaña Análisis. */
+        function esAnalista() {
+            return Boolean(sesionUsuario.token && sesionUsuario.usuario && sesionUsuario.usuario.rol === 'ANALISTA');
+        }
+
+        /** Muestra la pestaña Análisis solo a los analistas y, si se cierra la sesión estando en ella, vuelve a Rutas. */
+        function actualizarPestanaAnalisisSegunSesion() {
+            const tab = document.getElementById('tab-analisis');
+            if (!tab) return;
+            const visible = esAnalista();
+            tab.classList.toggle('hidden', !visible);
+            if (!visible && !document.getElementById('sec-analisis').classList.contains('hidden')) cambiarPestana('rutas');
+        }
+
+        /** Prepara la pestaña la primera vez que se abre: líneas, fecha, franjas y lista de estaciones. */
+        async function abrirPestanaAnalisis() {
+            if (analisisInicializado) return;
+            analisisInicializado = true;
+            document.getElementById('impactoLinea').innerHTML = '<option value="">Todas las líneas</option>'
+                + LINEAS_INCIDENCIAS.map(l => `<option value="${l}">${l}</option>`).join('');
+            document.getElementById('zonasFecha').value = new Date().toLocaleDateString('sv-SE');
+            renderizarFranjasAnalisis();
+            renderizarZonasAnalisis();
+            try {
+                const res = await fetch('/api/estaciones');
+                if (res.ok) estacionesAnalisis = await res.json();
+            } catch (_) { /* sin conexión: se avisará al añadir una zona */ }
+            document.getElementById('listaEstacionesAnalisis').innerHTML = estacionesAnalisis
+                .map(e => `<option value="${escaparHtml(e.nombre)}"></option>`).join('');
+        }
+
+        /** Cambia entre las dos herramientas de análisis (impacto de incidencias y zonas). */
+        function cambiarSubpestanaAnalisis(cual) {
+            ['impacto', 'zonas'].forEach(s => {
+                const activo = s === cual;
+                document.getElementById(`analisis-${s}`).classList.toggle('hidden', !activo);
+                const boton = document.getElementById(`subtab-${s}`);
+                boton.setAttribute('aria-pressed', String(activo));
+                boton.className = `subtab-analisis flex-1 md:flex-none px-3.5 py-2 rounded-lg ${activo ? 'bg-white text-[#E2001A] shadow-xs' : 'text-slate-600'}`;
+            });
+        }
+
+        /** Saca el motivo de un error de la API de análisis, o uno genérico si el servidor no lo envía. */
+        async function leerMensajeErrorAnalisis(res) {
+            let mensaje = null;
+            try {
+                const cuerpo = await res.json();
+                mensaje = cuerpo.message || cuerpo.detail || null;
+            } catch (_) { /* respuesta sin JSON */ }
+            return mensaje || MENSAJES_ERROR_ANALISIS[res.status] || `Error ${res.status} del servidor.`;
+        }
+
+        /** Tarjeta de aviso o error que se pinta en el hueco de resultados. */
+        function tarjetaMensajeAnalisis(texto, error = true) {
+            return `<div class="card-surface rounded-2xl p-6 text-sm ${error ? 'text-red-700' : 'text-slate-500'}" role="${error ? 'alert' : 'status'}">
+                        <i class="fa-solid ${error ? 'fa-circle-exclamation' : 'fa-circle-info'} mr-1.5"></i>${escaparHtml(texto)}</div>`;
+        }
+
+        /** Tarjeta de "cargando" mientras el servidor calcula el análisis. */
+        function tarjetaCargandoAnalisis() {
+            return `<div class="card-surface rounded-2xl p-8 text-center text-slate-400">
+                        <i class="fa-solid fa-spinner fa-spin text-2xl text-[#E2001A] mb-2"></i><p class="text-sm">Calculando el análisis...</p></div>`;
+        }
+
+        /** Etiqueta OBSERVADO / ESTIMADO, para que se vea de dónde sale cada dato (criterio 4 de US-030). */
+        function etiquetaTipoResultado(tipo) {
+            const estimado = tipo === 'ESTIMADO';
+            return `<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${estimado ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800'}"
+                          title="${estimado ? 'Calculado con un modelo y sus supuestos' : 'Sale de datos registrados'}">${estimado ? 'Estimado' : 'Observado'}</span>`;
+        }
+
+        /** Formatea un número al estilo español con como mucho los decimales indicados. */
+        function numeroAnalisis(valor, decimales = 1) {
+            if (valor === null || valor === undefined) return '—';
+            return Number(valor).toLocaleString('es-ES', { maximumFractionDigits: decimales });
+        }
+
+        /** Lista desplegable con textos (limitaciones, supuestos...); la usan los dos informes. */
+        function bloqueListaAnalisis(titulo, icono, textos) {
+            if (!textos || textos.length === 0) return '';
+            return `<details class="card-surface rounded-2xl p-5 text-xs text-slate-600">
+                        <summary class="cursor-pointer font-bold text-slate-700"><i class="fa-solid ${icono} mr-1.5"></i>${titulo}</summary>
+                        <ul class="list-disc pl-5 mt-2 space-y-1">${textos.map(t => `<li>${escaparHtml(t)}</li>`).join('')}</ul>
+                    </details>`;
+        }
+
+        // --- Impacto de incidencias (US-030) ---
+
+        /** Pide al servidor el análisis de impacto con el periodo y la línea del formulario y lo pinta. */
+        async function analizarImpactoIncidencias() {
+            const cont = document.getElementById('resultadoImpacto');
+            const desde = document.getElementById('impactoDesde').value;
+            const hasta = document.getElementById('impactoHasta').value;
+            const linea = document.getElementById('impactoLinea').value;
+            if (desde && hasta && desde >= hasta) {
+                cont.innerHTML = tarjetaMensajeAnalisis('La fecha «desde» debe ser anterior a «hasta».');
+                return;
+            }
+            const params = new URLSearchParams();
+            if (desde) params.set('desde', desde);
+            if (hasta) params.set('hasta', hasta);
+            if (linea) params.set('linea', linea);
+
+            cont.innerHTML = tarjetaCargandoAnalisis();
+            try {
+                const res = await fetch(`/api/analisis/incidencias?${params}`, { headers: headersAuth() });
+                if (!res.ok) {
+                    cont.innerHTML = tarjetaMensajeAnalisis(await leerMensajeErrorAnalisis(res));
+                    return;
+                }
+                cont.innerHTML = htmlInformeImpacto(await res.json());
+            } catch (_) {
+                cont.innerHTML = tarjetaMensajeAnalisis('No se ha podido conectar con el servidor.');
+            }
+        }
+
+        /** Construye el HTML del informe de impacto: resumen, tabla por línea, incidencias y limitaciones. */
+        function htmlInformeImpacto(inf) {
+            const cob = inf.cobertura || {};
+            const lineas = inf.lineasAfectadas || [];
+            const peor = lineas[0];
+            const resumen = `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="card-surface rounded-2xl p-4">
+                        <p class="text-[10px] font-bold text-slate-500 uppercase">Periodo analizado</p>
+                        <p class="text-sm font-bold text-slate-800 mt-1">${formatearFechaIncidencia(inf.periodo?.desde)} – ${formatearFechaIncidencia(inf.periodo?.hasta)}</p>
+                        <p class="text-[11px] text-slate-500">Referencia: ${formatearFechaIncidencia(inf.periodoReferencia?.desde)} – ${formatearFechaIncidencia(inf.periodoReferencia?.hasta)}</p>
+                    </div>
+                    <div class="card-surface rounded-2xl p-4">
+                        <p class="text-[10px] font-bold text-slate-500 uppercase">Incidencias ${etiquetaTipoResultado('OBSERVADO')}</p>
+                        <p class="text-2xl font-extrabold text-slate-800">${numeroAnalisis(cob.incidenciasEnPeriodo, 0)}</p>
+                        <p class="text-[11px] text-slate-500">${numeroAnalisis(cob.incidenciasEnReferencia, 0)} en el periodo de referencia</p>
+                    </div>
+                    <div class="card-surface rounded-2xl p-4">
+                        <p class="text-[10px] font-bold text-slate-500 uppercase">Línea más afectada</p>
+                        ${peor ? `<p class="text-2xl font-extrabold" style="color:${colorDeLinea(peor.linea)}">${escaparHtml(peor.linea)}</p>
+                                  <p class="text-[11px] text-slate-500">${numeroAnalisis(peor.observado.porcentajeTiempoAfectado)} % del tiempo con incidencias</p>`
+                               : '<p class="text-sm text-slate-500 mt-1">Ninguna</p>'}
+                    </div>
+                </div>`;
+
+            if (lineas.length === 0) {
+                return resumen
+                    + tarjetaMensajeAnalisis('No hay incidencias registradas en este periodo. Ten en cuenta que, si la aplicación estuvo apagada, un periodo sin incidencias puede ser un periodo sin datos.', false)
+                    + htmlCoberturaImpacto(cob) + bloqueListaAnalisis('Limitaciones del análisis', 'fa-scale-balanced', inf.limitaciones);
+            }
+
+            const filas = lineas.map(l => {
+                const obs = l.observado;
+                let comparacion;
+                if (l.comparacionDisponible && l.diferencia) {
+                    const d = l.diferencia;
+                    const clase = d.puntosPorcentaje > 0 || d.numeroIncidencias > 0 ? 'text-red-700'
+                        : (d.puntosPorcentaje < 0 || d.numeroIncidencias < 0 ? 'text-emerald-700' : 'text-slate-500');
+                    const signo = v => (v > 0 ? '+' : '') + numeroAnalisis(v);
+                    comparacion = `<span class="${clase} font-bold">${signo(d.numeroIncidencias)} inc. · ${signo(d.puntosPorcentaje)} pp</span>`;
+                } else {
+                    comparacion = `<span class="text-slate-400" title="${escaparHtml(l.motivoSinComparacion || '')}">Sin comparación</span>`;
+                }
+                const retraso = l.retrasoActual
+                    ? `${l.retrasoActual.trenesConRetrasoDe10MinutosOMas}/${l.retrasoActual.trenesConDatos} trenes ≥10 min · media ${numeroAnalisis(l.retrasoActual.retrasoMedioMinutos)} min`
+                    : '<span class="text-slate-400">—</span>';
+                const acc = l.accesibilidad;
+                const sinAlternativa = acc
+                    ? `<span title="${escaparHtml((acc.estacionesSinAlternativa || []).join(', '))}">${numeroAnalisis(acc.porcentajeSinAlternativa)} % (${(acc.estacionesSinAlternativa || []).length}/${acc.estacionesDeLinea})</span>`
+                    : '<span class="text-slate-400">—</span>';
+                return `
+                    <tr class="border-t border-slate-100">
+                        <td class="py-2 pr-3"><span class="inline-block px-2 py-0.5 rounded-full text-white font-bold" style="background:${colorDeLinea(l.linea)}">${escaparHtml(l.linea)}</span></td>
+                        <td class="py-2 pr-3 text-right">${numeroAnalisis(obs.numeroIncidencias, 0)}</td>
+                        <td class="py-2 pr-3 text-right">${numeroAnalisis(obs.minutosConIncidencia, 0)}</td>
+                        <td class="py-2 pr-3 text-right font-bold">${numeroAnalisis(obs.porcentajeTiempoAfectado)} %</td>
+                        <td class="py-2 pr-3 text-right">${numeroAnalisis(obs.declaracionesViajeros, 0)}</td>
+                        <td class="py-2 pr-3">${comparacion}</td>
+                        <td class="py-2 pr-3">${retraso}</td>
+                        <td class="py-2">${sinAlternativa}</td>
+                    </tr>`;
+            }).join('');
+
+            const tabla = `
+                <div class="card-surface rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-slate-800 mb-3">Impacto por línea <span class="text-xs font-normal text-slate-500">(de más a menos afectada)</span></h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-slate-700 min-w-[720px]">
+                            <thead class="text-[10px] uppercase text-slate-500 text-left">
+                                <tr>
+                                    <th class="pb-2 pr-3">Línea</th>
+                                    <th class="pb-2 pr-3 text-right">Incidencias ${etiquetaTipoResultado('OBSERVADO')}</th>
+                                    <th class="pb-2 pr-3 text-right">Minutos</th>
+                                    <th class="pb-2 pr-3 text-right">% tiempo</th>
+                                    <th class="pb-2 pr-3 text-right">Declaraciones</th>
+                                    <th class="pb-2 pr-3">Vs. referencia</th>
+                                    <th class="pb-2 pr-3">Retraso ahora ${etiquetaTipoResultado('OBSERVADO')}</th>
+                                    <th class="pb-2">Sin alternativa ${etiquetaTipoResultado('ESTIMADO')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>${filas}</tbody>
+                        </table>
+                    </div>
+                    <p class="text-[11px] text-slate-500 mt-2">«Vs. referencia»: diferencia en número de incidencias y en puntos porcentuales de tiempo afectado (en rojo, peor que la referencia).
+                       «Sin alternativa»: estaciones de la línea por las que no pasa otra línea sin incidencias; pasa el ratón para verlas.</p>
+                </div>`;
+
+            return resumen + tabla + htmlIncidenciasImpacto(inf.incidencias || [])
+                + htmlCoberturaImpacto(cob) + bloqueListaAnalisis('Limitaciones del análisis', 'fa-scale-balanced', inf.limitaciones);
+        }
+
+        /** Lista desplegable de las incidencias que entran en el análisis. */
+        function htmlIncidenciasImpacto(incidencias) {
+            if (incidencias.length === 0) return '';
+            const filas = incidencias.map(i => {
+                const origen = ORIGENES_INCIDENCIA[i.origen] || { texto: i.origen, clase: 'bg-slate-100 text-slate-600' };
+                return `
+                    <li class="flex flex-wrap items-center gap-2 py-1.5 border-t border-slate-100">
+                        <span class="px-2 py-0.5 rounded-full text-white font-bold" style="background:${colorDeLinea(i.linea)}">${escaparHtml(i.linea)}</span>
+                        <span class="px-1.5 py-0.5 rounded ${origen.clase}">${escaparHtml(origen.texto)}</span>
+                        <span class="text-slate-600">${formatearFechaIncidencia(i.inicio)} → ${i.activa ? '<strong class="text-red-700">activa</strong>' : formatearFechaIncidencia(i.fin)}</span>
+                        <span class="text-slate-500 ml-auto">${numeroAnalisis(i.minutosEnPeriodo, 0)} min en el periodo</span>
+                    </li>`;
+            }).join('');
+            return `<details class="card-surface rounded-2xl p-5 text-xs">
+                        <summary class="cursor-pointer font-bold text-slate-700"><i class="fa-solid fa-list mr-1.5"></i>Incidencias analizadas (${incidencias.length})</summary>
+                        <ul class="mt-2">${filas}</ul>
+                    </details>`;
+        }
+
+        /** Explica qué datos se han usado y hasta dónde llegan (criterio 3 de US-030). */
+        function htmlCoberturaImpacto(cob) {
+            const sino = v => v ? '<span class="text-emerald-700 font-bold">sí</span>' : '<span class="text-red-700 font-bold">no</span>';
+            return `<details class="card-surface rounded-2xl p-5 text-xs text-slate-600">
+                        <summary class="cursor-pointer font-bold text-slate-700"><i class="fa-solid fa-database mr-1.5"></i>Cobertura de los datos</summary>
+                        <ul class="mt-2 space-y-1">
+                            <li>Histórico de incidencias desde: <strong>${formatearFechaIncidencia(cob.primerRegistroIncidencias)}</strong></li>
+                            <li>El histórico cubre el periodo analizado: ${sino(cob.periodoCubierto)} · y el de referencia: ${sino(cob.referenciaCubierta)}</li>
+                            <li>Horarios cargados: ${escaparHtml(cob.horariosValidosDesde || '—')} a ${escaparHtml(cob.horariosValidosHasta || '—')} · cubren el periodo: ${sino(cob.horariosVigentesEnPeriodo)}</li>
+                            <li>Datos de tiempo real disponibles: ${sino(cob.tiempoRealDisponible)}</li>
+                        </ul>
+                    </details>`;
+        }
+
+        // --- Zonas mal comunicadas (US-008) ---
+
+        /** Añade una zona centrada en la estación elegida con el radio indicado. */
+        function anadirZonaAnalisis() {
+            const nombre = document.getElementById('zonaEstacion').value.trim();
+            const radio = parseFloat(document.getElementById('zonaRadio').value);
+            const estacion = estacionesAnalisis.find(e => e.nombre.toLowerCase() === nombre.toLowerCase());
+            if (!estacion) return mostrarMensajeZonas(estacionesAnalisis.length ? 'Elige una estación de la lista.' : 'No se ha podido cargar la lista de estaciones.');
+            if (!(radio >= 0.1 && radio <= RADIO_MAX_ANALISIS_KM)) return mostrarMensajeZonas(`El radio debe estar entre 0,1 y ${RADIO_MAX_ANALISIS_KM} km.`);
+            if (zonasAnalisis.some(z => z.nombre === estacion.nombre)) return mostrarMensajeZonas('Esa zona ya está en la lista.');
+            if (zonasAnalisis.length >= MAX_ZONAS_ANALISIS) return mostrarMensajeZonas(`Como máximo se pueden comparar ${MAX_ZONAS_ANALISIS} zonas.`);
+            zonasAnalisis.push({ nombre: estacion.nombre, latitud: estacion.latitud, longitud: estacion.longitud, radioKm: radio });
+            document.getElementById('zonaEstacion').value = '';
+            mostrarMensajeZonas(null);
+            renderizarZonasAnalisis();
+        }
+
+        /** Quita una zona de la lista. */
+        function quitarZonaAnalisis(indice) {
+            zonasAnalisis.splice(indice, 1);
+            renderizarZonasAnalisis();
+        }
+
+        /** Pinta la lista de zonas añadidas con su radio y un botón para quitarlas. */
+        function renderizarZonasAnalisis() {
+            const lista = document.getElementById('listaZonasAnalisis');
+            lista.innerHTML = zonasAnalisis.length === 0
+                ? '<li class="text-slate-400 italic">Todavía no has añadido ninguna zona.</li>'
+                : zonasAnalisis.map((z, i) => `
+                    <li class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                        <span><i class="fa-solid fa-location-dot text-[#E2001A] mr-1"></i><strong>${escaparHtml(z.nombre)}</strong> · ${numeroAnalisis(z.radioKm)} km</span>
+                        <button type="button" onclick="quitarZonaAnalisis(${i})" class="text-red-500 hover:text-red-700 px-1" aria-label="Quitar zona ${escaparHtml(z.nombre)}">
+                            <i class="fa-solid fa-xmark"></i></button>
+                    </li>`).join('');
+        }
+
+        /** Añade una franja horaria nueva (como mucho 6, el límite del servidor). */
+        function anadirFranjaAnalisis() {
+            if (franjasAnalisis.length >= MAX_FRANJAS_ANALISIS) return mostrarMensajeZonas(`Como máximo se pueden comparar ${MAX_FRANJAS_ANALISIS} franjas.`);
+            franjasAnalisis.push({ desde: '12:00', hasta: '14:00' });
+            renderizarFranjasAnalisis();
+        }
+
+        /** Quita una franja; siempre queda al menos una. */
+        function quitarFranjaAnalisis(indice) {
+            franjasAnalisis.splice(indice, 1);
+            renderizarFranjasAnalisis();
+        }
+
+        /** Guarda la hora que el analista cambia en una franja. */
+        function cambiarFranjaAnalisis(indice, campo, valor) {
+            franjasAnalisis[indice][campo] = valor;
+        }
+
+        /** Pinta las franjas horarias con dos selectores de hora cada una. */
+        function renderizarFranjasAnalisis() {
+            document.getElementById('listaFranjasAnalisis').innerHTML = franjasAnalisis.map((f, i) => `
+                <div class="flex items-center gap-1.5 text-xs">
+                    <input type="time" value="${f.desde}" aria-label="Inicio de la franja ${i + 1}" onchange="cambiarFranjaAnalisis(${i}, 'desde', this.value)"
+                        class="flex-1 min-w-0 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
+                    <span class="text-slate-400">a</span>
+                    <input type="time" value="${f.hasta}" aria-label="Fin de la franja ${i + 1}" onchange="cambiarFranjaAnalisis(${i}, 'hasta', this.value)"
+                        class="flex-1 min-w-0 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
+                    ${franjasAnalisis.length > 1 ? `<button type="button" onclick="quitarFranjaAnalisis(${i})" class="text-red-500 hover:text-red-700 px-1" aria-label="Quitar franja ${i + 1}"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                </div>`).join('');
+        }
+
+        /** Muestra (o esconde, con null) el mensaje de error del formulario de zonas. */
+        function mostrarMensajeZonas(texto) {
+            const p = document.getElementById('mensajeZonasAnalisis');
+            p.textContent = texto || '';
+            p.classList.toggle('hidden', !texto);
+        }
+
+        /** Comprueba el formulario, pide el análisis de zonas al servidor y pinta el resultado. */
+        async function analizarZonasMalComunicadas() {
+            const cont = document.getElementById('resultadoZonas');
+            if (zonasAnalisis.length === 0) return mostrarMensajeZonas('Añade al menos una zona.');
+            if (franjasAnalisis.some(f => !f.desde || !f.hasta || f.desde >= f.hasta)) {
+                return mostrarMensajeZonas('Cada franja debe empezar antes de terminar.');
+            }
+            const destino = document.getElementById('zonasDestino').value.trim();
+            if (destino && !estacionesAnalisis.some(e => e.nombre.toLowerCase() === destino.toLowerCase())) {
+                return mostrarMensajeZonas('El destino debe ser una estación de la lista.');
+            }
+            const umbrales = {
+                tiempoAccesoMaxMinutos: parseInt(document.getElementById('umbralAcceso').value, 10),
+                trenesPorHoraMin: parseFloat(document.getElementById('umbralTrenes').value),
+                tiempoDestinoMaxMinutos: parseInt(document.getElementById('umbralDestino').value, 10)
+            };
+            if (Object.values(umbrales).some(v => !(v > 0))) return mostrarMensajeZonas('Los umbrales deben ser números positivos.');
+            mostrarMensajeZonas(null);
+
+            const cuerpo = {
+                zonas: zonasAnalisis,
+                franjas: franjasAnalisis,
+                ...umbrales
+            };
+            const fecha = document.getElementById('zonasFecha').value;
+            if (fecha) cuerpo.fecha = fecha;
+            if (destino) cuerpo.destino = destino;
+
+            cont.innerHTML = tarjetaCargandoAnalisis();
+            try {
+                const res = await fetch('/api/analisis/accesibilidad', {
+                    method: 'POST',
+                    headers: { ...headersAuth(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify(cuerpo)
+                });
+                if (!res.ok) {
+                    cont.innerHTML = tarjetaMensajeAnalisis(await leerMensajeErrorAnalisis(res));
+                    return;
+                }
+                cont.innerHTML = htmlInformeZonas(await res.json());
+            } catch (_) {
+                cont.innerHTML = tarjetaMensajeAnalisis('No se ha podido conectar con el servidor.');
+            }
+        }
+
+        /** Construye el HTML del informe de zonas: resumen, ranking por franja, detalle por zona y supuestos. */
+        function htmlInformeZonas(inf) {
+            const u = inf.umbrales || {};
+            const bajas = inf.zonasBajaAccesibilidad || [];
+            const cambioFecha = inf.fechaUsada && inf.fechaSolicitada && inf.fechaUsada !== inf.fechaSolicitada
+                ? `<p class="text-[11px] text-amber-700 mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No hay horarios del ${escaparHtml(inf.fechaSolicitada)}; se han usado los del ${escaparHtml(inf.fechaUsada)}.</p>` : '';
+
+            const cabecera = `
+                <div class="card-surface rounded-2xl p-5 text-xs text-slate-600">
+                    <p>Horarios del <strong>${escaparHtml(inf.fechaUsada || '—')}</strong>${inf.destino ? ` · Destino: <strong>${escaparHtml(inf.destino)}</strong>` : ''}</p>
+                    <p class="mt-1">Baja accesibilidad si: acceso a pie &gt; ${u.tiempoAccesoMaxMinutos} min, menos de ${numeroAnalisis(u.trenesPorHoraMin)} trenes/h${inf.destino ? ` o más de ${u.tiempoDestinoMaxMinutos} min hasta el destino` : ''}.</p>
+                    ${cambioFecha}
+                </div>
+                ${bajas.length
+                    ? `<div class="rounded-2xl p-4 bg-red-50 border border-red-100 text-sm text-red-800" role="status"><i class="fa-solid fa-circle-exclamation mr-1.5"></i>
+                         Zonas con baja accesibilidad en alguna franja: <strong>${bajas.map(escaparHtml).join(', ')}</strong></div>`
+                    : `<div class="rounded-2xl p-4 bg-emerald-50 border border-emerald-100 text-sm text-emerald-800" role="status"><i class="fa-solid fa-circle-check mr-1.5"></i>
+                         Ninguna zona cumple los criterios de baja accesibilidad con estos umbrales.</div>`}`;
+
+            const ranking = Object.entries(inf.comparacionPorFranja || {});
+            const bloqueRanking = ranking.length && (inf.zonas || []).length > 1 ? `
+                <div class="card-surface rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-slate-800 mb-2">Comparación por franja <span class="text-xs font-normal text-slate-500">(de peor a mejor según trenes por hora)</span></h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        ${ranking.map(([franja, zonas]) => `
+                            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                <p class="font-bold text-slate-700 mb-1">${escaparHtml(franja)}</p>
+                                <ol class="list-decimal pl-5 space-y-0.5">${zonas.map(z => `<li>${escaparHtml(z)}</li>`).join('')}</ol>
+                            </div>`).join('')}
+                    </div>
+                </div>` : '';
+
+            const zonas = (inf.zonas || []).map(z => {
+                const a = z.acceso || {};
+                const filas = (z.porFranja || []).map(f => `
+                    <tr class="border-t border-slate-100 ${f.bajaAccesibilidad ? 'bg-red-50/60' : ''}">
+                        <td class="py-1.5 pr-3 font-bold">${escaparHtml(f.franja)}</td>
+                        <td class="py-1.5 pr-3 text-right">${numeroAnalisis(f.trenesPorHora)}</td>
+                        <td class="py-1.5 pr-3">${escaparHtml(f.mejorEstacion || '—')}</td>
+                        <td class="py-1.5 pr-3 text-right">${f.intervaloMedioMinutos == null ? '—' : numeroAnalisis(f.intervaloMedioMinutos) + ' min'}</td>
+                        <td class="py-1.5 pr-3 text-right">${f.tiempoHastaDestinoMinutos == null ? '—' : f.tiempoHastaDestinoMinutos + ' min'}</td>
+                        <td class="py-1.5">${f.bajaAccesibilidad
+                            ? `<span class="text-red-700 font-bold">Baja</span><ul class="text-[11px] text-red-700 list-disc pl-4">${(f.motivos || []).map(m => `<li>${escaparHtml(m)}</li>`).join('')}</ul>`
+                            : '<span class="text-emerald-700 font-bold">Correcta</span>'}</td>
+                    </tr>`).join('');
+                return `
+                    <div class="card-surface rounded-2xl p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <h3 class="text-sm font-bold text-slate-800"><i class="fa-solid fa-location-dot text-[#E2001A] mr-1"></i>${escaparHtml(z.nombre)}
+                                <span class="text-xs font-normal text-slate-500">· radio ${numeroAnalisis(z.radioKm)} km</span></h3>
+                            ${z.bajaAccesibilidadEnAlgunaFranja
+                                ? '<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-700">Baja accesibilidad</span>'
+                                : '<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Sin problemas</span>'}
+                        </div>
+                        <p class="text-xs text-slate-600">Estación más cercana: <strong>${escaparHtml(a.estacionMasCercana || '—')}</strong>
+                           (${numeroAnalisis(a.distanciaKm, 2)} km, ~${numeroAnalisis(a.tiempoAccesoMinutos, 0)} min a pie) ·
+                           ${(a.estacionesEnZona || []).length} estación(es) en la zona</p>
+                        <div class="flex flex-wrap gap-1 mt-1.5">${(a.lineasEnZona || []).map(l =>
+                            `<span class="px-1.5 py-0.5 rounded-full text-white text-[10px] font-bold" style="background:${colorDeLinea(l)}">${escaparHtml(l)}</span>`).join('')}</div>
+                        <div class="overflow-x-auto mt-3">
+                            <table class="w-full text-xs text-slate-700 min-w-[560px]">
+                                <thead class="text-[10px] uppercase text-slate-500 text-left">
+                                    <tr><th class="pb-1.5 pr-3">Franja</th><th class="pb-1.5 pr-3 text-right">Trenes/h</th><th class="pb-1.5 pr-3">Mejor estación</th>
+                                        <th class="pb-1.5 pr-3 text-right">Intervalo</th><th class="pb-1.5 pr-3 text-right">Al destino</th><th class="pb-1.5">Estado</th></tr>
+                                </thead>
+                                <tbody>${filas}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+            }).join('');
+
+            const indicadores = Object.entries(inf.indicadores || {}).map(([k, v]) => `${k}: ${v}`);
+            return cabecera + bloqueRanking + zonas
+                + bloqueListaAnalisis('Qué mide cada indicador', 'fa-circle-info', indicadores)
+                + bloqueListaAnalisis('Supuestos del cálculo', 'fa-calculator', inf.supuestos)
+                + bloqueListaAnalisis('Limitaciones', 'fa-scale-balanced', inf.limitaciones);
         }
 
         function escaparHtml(valor) {
