@@ -228,6 +228,49 @@ class RutasControllerIntegrationTest {
                 .andExpect(jsonPath("$.trenes[0].hasta").value("C"));
     }
 
+    /**
+     * El feed de posiciones de Renfe es nacional: un tren de Sevilla ("30…") no debe aparecer en el
+     * mapa de Madrid aunque se le pueda asignar la estación de Madrid más cercana.
+     */
+    @Test
+    void endpointTrenesMapaIgnoraTrenesDeOtrosNucleos() throws Exception {
+        com.backendapi.ActualizadorTiempoReal actualizadorMock =
+                org.mockito.Mockito.mock(com.backendapi.ActualizadorTiempoReal.class);
+
+        modelo.GtfsRtJsonDto.Trip tripMadrid = new modelo.GtfsRtJsonDto.Trip();
+        tripMadrid.setTripId("1000_C1_TEST");
+        modelo.GtfsRtJsonDto.Position posMadrid = new modelo.GtfsRtJsonDto.Position();
+        posMadrid.setLatitude(40.25);
+        posMadrid.setLongitude(-3.35);
+        modelo.GtfsRtJsonDto.VehiclePosition deMadrid = new modelo.GtfsRtJsonDto.VehiclePosition();
+        deMadrid.setTrip(tripMadrid);
+        deMadrid.setPosition(posMadrid);
+
+        modelo.GtfsRtJsonDto.Trip tripSevilla = new modelo.GtfsRtJsonDto.Trip();
+        tripSevilla.setTripId("3032D18779C1");
+        modelo.GtfsRtJsonDto.Position posSevilla = new modelo.GtfsRtJsonDto.Position();
+        posSevilla.setLatitude(37.39);
+        posSevilla.setLongitude(-5.98);
+        modelo.GtfsRtJsonDto.VehiclePosition deSevilla = new modelo.GtfsRtJsonDto.VehiclePosition();
+        deSevilla.setTrip(tripSevilla);
+        deSevilla.setPosition(posSevilla);
+
+        org.mockito.Mockito.when(actualizadorMock.getPosicionesEnVivo()).thenReturn(List.of(deMadrid, deSevilla));
+
+        RutasController controladorConMapa = new RutasController(
+                red,
+                new BuscadorEstaciones(red),
+                new ConsultaLlegadas(red),
+                servicioRutas,
+                actualizadorMock);
+        MockMvc httpConMapa = MockMvcBuilders.standaloneSetup(controladorConMapa).build();
+
+        httpConMapa.perform(get("/api/trenes/mapa"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trenes.length()").value(1))
+                .andExpect(jsonPath("$.trenes[0].tripId").value("1000_C1_TEST"));
+    }
+
     /** Implementación de prueba que guarda las entradas y responde con cero rutas. */
     private static class ServicioRutasDePrueba extends ServicioBuscadorRutas {
         private Estacion ultimoOrigen;

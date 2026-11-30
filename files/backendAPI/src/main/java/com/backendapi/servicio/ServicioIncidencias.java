@@ -67,7 +67,7 @@ public class ServicioIncidencias {
      * Prefijo de los trip_id del núcleo de Cercanías Madrid en el feed de Renfe, que es nacional
      * ("10…" Madrid, "30…" Sevilla, "40…" Valencia…).
      */
-    static final String PREFIJO_VIAJES_MADRID = "10";
+    public static final String PREFIJO_VIAJES_MADRID = "10";
 
     /** Tipo que se guarda en las incidencias de avisos oficiales: el feed de Renfe no manda título. */
     static final String TIPO_AVISO_OFICIAL = "AVISO_OFICIAL";

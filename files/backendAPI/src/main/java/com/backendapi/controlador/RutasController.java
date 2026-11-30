@@ -94,6 +94,10 @@ public class RutasController {
             if (lat == 0.0 && lon == 0.0) continue;
 
             String tripId = (vp.getTrip() != null && vp.getTrip().getTripId() != null) ? vp.getTrip().getTripId() : "";
+            // Revisión: el feed de posiciones de Renfe es de toda España. Sin este filtro, los trenes de
+            // Sevilla, Valencia o Santander se pintaban en Madrid (sobre la estación de Madrid más cercana
+            // a su GPS). Solo se muestran los del núcleo de Madrid, cuyo trip_id empieza por "10".
+            if (!tripId.startsWith(com.backendapi.servicio.ServicioIncidencias.PREFIJO_VIAJES_MADRID)) continue;
             String linea = extraerLineaDeRouteId(tripId);
 
             // Filtramos estaciones de esa línea si la conocemos; si no, usamos todas
