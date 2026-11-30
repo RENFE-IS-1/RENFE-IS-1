@@ -38,6 +38,15 @@ public class Usuario {
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<RutaGuardada> rutasGuardadas = new ArrayList<>();
 
+    // Líneas frecuentes (US-016): se borran junto con la cuenta
+    @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<LineaFrecuente> lineasFrecuentes = new ArrayList<>();
+
+    // Avisos de las líneas frecuentes (US-016). Son Boolean y no boolean para que la columna admita
+    // null: así H2 puede añadirla a una tabla que ya tiene usuarios guardados; null cuenta como false
+    private Boolean avisosActivos;
+    private Boolean consentimientoAvisosEmail;
+
     public Usuario() {}
 
     public Usuario(String nombre, String email, String passwordHash, RolUsuario rol, boolean aceptaPrivacidad) {
@@ -61,4 +70,19 @@ public class Usuario {
     public boolean isAceptaPrivacidad() { return aceptaPrivacidad; }
     public void setAceptaPrivacidad(boolean aceptaPrivacidad) { this.aceptaPrivacidad = aceptaPrivacidad; }
     public LocalDateTime getFechaRegistro() { return fechaRegistro; }
+
+    /** Indica si el usuario quiere recibir avisos de sus líneas frecuentes; los usuarios antiguos (null) no los tienen. */
+    public boolean isAvisosActivos() { return Boolean.TRUE.equals(avisosActivos); }
+
+    /** Indica si el usuario ha dado su consentimiento explícito para recibir avisos por email (criterio 2 de US-016). */
+    public boolean isConsentimientoAvisosEmail() { return Boolean.TRUE.equals(consentimientoAvisosEmail); }
+
+    /**
+     * Activa o desactiva los avisos de las líneas frecuentes. Al activarlos se guarda el consentimiento;
+     * al desactivarlos se retira, para que no quede un consentimiento que el usuario ya no quiere dar.
+     */
+    public void cambiarAvisos(boolean activos) {
+        this.avisosActivos = activos;
+        this.consentimientoAvisosEmail = activos;
+    }
 }

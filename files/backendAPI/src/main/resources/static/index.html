@@ -666,6 +666,24 @@
                     <div id="listaRutasPerfil" class="space-y-2 text-xs"></div>
                 </div>
 
+                <!-- Líneas frecuentes y avisos (US-016) -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                        <i class="fa-solid fa-train text-[#E2001A]"></i> Mis Líneas Frecuentes
+                    </h3>
+                    <p id="resumenLineasFrecuentes" class="text-xs text-slate-600 mb-2"></p>
+                    <fieldset class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                        <legend class="sr-only">Elige tus líneas frecuentes</legend>
+                        <div id="selectorLineasFrecuentes" class="flex flex-wrap gap-1.5"></div>
+                        <button type="button" onclick="guardarLineasFrecuentes()"
+                            class="mt-2.5 px-3 py-1.5 rounded-lg renfe-red text-white text-xs font-bold hover:opacity-90 transition">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i>Guardar líneas
+                        </button>
+                    </fieldset>
+                    <div id="bloqueAvisosLineas" class="mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-xs"></div>
+                    <p id="mensajeLineasFrecuentes" class="hidden mt-2 text-xs font-semibold" role="status"></p>
+                </div>
+
                 <!-- Acciones de cuenta (US-013) -->
                 <div class="pt-4 border-t border-slate-100 flex flex-wrap justify-between gap-2">
                     <button type="button" onclick="cerrarSesionUsuario()"
@@ -709,7 +727,8 @@
             token: localStorage.getItem('renfe_token') || null,
             usuario: JSON.parse(localStorage.getItem('renfe_usuario') || 'null'),
             favoritas: [],
-            rutas: []
+            rutas: [],
+            lineas: { lineas: [], avisosActivos: false, consentimientoAvisosEmail: false }
         };
         let focoAnteriorModalUsuario = null;
 
@@ -750,18 +769,21 @@
                 sesionUsuario.usuario = await resPerfil.json();
                 localStorage.setItem('renfe_usuario', JSON.stringify(sesionUsuario.usuario));
 
-                const [resFav, resRut] = await Promise.all([
+                const [resFav, resRut, resLin] = await Promise.all([
                     fetch('/api/usuarios/favoritos', { headers: headersAuth() }),
-                    fetch('/api/usuarios/rutas', { headers: headersAuth() })
+                    fetch('/api/usuarios/rutas', { headers: headersAuth() }),
+                    fetch('/api/usuarios/lineas', { headers: headersAuth() })
                 ]);
                 if (resFav.ok) sesionUsuario.favoritas = await resFav.json();
                 if (resRut.ok) sesionUsuario.rutas = await resRut.json();
+                if (resLin.ok) sesionUsuario.lineas = await resLin.json();
             } catch (_) { /* sin conexión */ }
             actualizarBotonHeaderUsuario();
         }
 
         function limpiarSesionLocal() {
-            sesionUsuario = { token: null, usuario: null, favoritas: [], rutas: [] };
+            sesionUsuario = { token: null, usuario: null, favoritas: [], rutas: [],
+                lineas: { lineas: [], avisosActivos: false, consentimientoAvisosEmail: false } };
             localStorage.removeItem('renfe_token');
             localStorage.removeItem('renfe_usuario');
             actualizarBotonHeaderUsuario();
@@ -950,6 +972,143 @@
                         </div>
                     </div>
                 `).join('');
+            }
+
+            renderizarLineasFrecuentes();
+        }
+
+        // ==========================================
+        // LÍNEAS FRECUENTES Y AVISOS (US-016)
+        // ==========================================
+
+        // Mensajes por si el servidor no devuelve el motivo del error
+        const MENSAJES_ERROR_LINEAS = {
+            400: 'Revisa los datos: alguna línea no existe o falta el consentimiento.',
+            401: 'Tu sesión ha caducado. Vuelve a iniciar sesión.',
+            503: 'Todavía no se han cargado los horarios; inténtalo de nuevo en unos minutos.'
+        };
+
+        /** Pinta el resumen, las casillas de líneas y el bloque de avisos del panel personal (criterio 4). */
+        function renderizarLineasFrecuentes() {
+            const estado = sesionUsuario.lineas;
+            const suscritas = estado.lineas || [];
+
+            document.getElementById('resumenLineasFrecuentes').innerHTML = suscritas.length === 0
+                ? '<span class="text-slate-400 italic">No tienes líneas frecuentes. Elige las que usas para ver solo sus incidencias.</span>'
+                : `Suscrito a <strong>${suscritas.map(escaparHtml).join(', ')}</strong> · Avisos
+                   <strong class="${estado.avisosActivos ? 'text-emerald-700' : 'text-slate-500'}">${estado.avisosActivos ? 'activos' : 'desactivados'}</strong>`;
+
+            document.getElementById('selectorLineasFrecuentes').innerHTML = LINEAS_INCIDENCIAS.map(l => {
+                const marcada = suscritas.includes(l);
+                return `
+                    <label class="cursor-pointer select-none">
+                        <input type="checkbox" value="${l}" ${marcada ? 'checked' : ''} class="peer sr-only casilla-linea-frecuente">
+                        <span class="inline-block px-2.5 py-1 rounded-full border text-xs font-bold transition
+                                     border-slate-300 text-slate-600 bg-white
+                                     peer-checked:text-white peer-checked:border-transparent peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400"
+                              style="${marcada ? `background:${colorDeLinea(l)};` : ''}"
+                              data-color="${colorDeLinea(l)}">${l}</span>
+                    </label>`;
+            }).join('');
+            // El color de fondo depende de la línea, así que se cambia al marcar o desmarcar
+            document.querySelectorAll('.casilla-linea-frecuente').forEach(casilla => {
+                casilla.addEventListener('change', () => {
+                    const chip = casilla.nextElementSibling;
+                    chip.style.background = casilla.checked ? chip.dataset.color : '';
+                });
+            });
+
+            const bloque = document.getElementById('bloqueAvisosLineas');
+            if (estado.avisosActivos) {
+                bloque.innerHTML = `
+                    <p class="text-slate-700"><i class="fa-solid fa-bell text-emerald-600 mr-1"></i>
+                       Recibirás avisos por email de las incidencias de tus líneas frecuentes.</p>
+                    <button type="button" onclick="cambiarAvisosLineas(false)"
+                        class="mt-2 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition">
+                        <i class="fa-solid fa-bell-slash mr-1"></i>Desactivar avisos
+                    </button>`;
+            } else {
+                bloque.innerHTML = `
+                    <label class="flex items-start gap-2 text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="consentimientoAvisosLineas" class="mt-0.5 accent-[#E2001A]">
+                        <span>Doy mi consentimiento para recibir por email avisos de incidencias en mis líneas frecuentes.
+                              Puedo retirarlo cuando quiera desactivando los avisos.</span>
+                    </label>
+                    <button type="button" onclick="cambiarAvisosLineas(true)"
+                        class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                        <i class="fa-solid fa-bell mr-1"></i>Activar avisos
+                    </button>`;
+            }
+        }
+
+        /** Muestra un mensaje de éxito o de error bajo el bloque de líneas frecuentes. */
+        function mostrarMensajeLineas(texto, ok) {
+            const p = document.getElementById('mensajeLineasFrecuentes');
+            p.textContent = texto;
+            p.className = `mt-2 text-xs font-semibold ${ok ? 'text-emerald-700' : 'text-red-700'}`;
+        }
+
+        /** Saca el motivo de un error de la API de líneas, o uno genérico si el servidor no lo envía. */
+        async function leerMensajeErrorLineas(res) {
+            let mensaje = null;
+            try {
+                const cuerpo = await res.json();
+                mensaje = cuerpo.message || cuerpo.detail || null;
+            } catch (_) { /* respuesta sin JSON */ }
+            return mensaje || MENSAJES_ERROR_LINEAS[res.status] || `Error ${res.status} del servidor.`;
+        }
+
+        /** Envía al servidor las líneas marcadas; sustituye las que tenía (criterios 1 y 3). */
+        async function guardarLineasFrecuentes() {
+            const lineas = [...document.querySelectorAll('.casilla-linea-frecuente:checked')].map(c => c.value);
+            if (lineas.length === 0 && sesionUsuario.lineas.avisosActivos) {
+                mostrarMensajeLineas('Desactiva primero los avisos si quieres quitar todas tus líneas.', false);
+                return;
+            }
+            try {
+                const res = await fetch('/api/usuarios/lineas', {
+                    method: 'PUT',
+                    headers: { ...headersAuth(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lineas })
+                });
+                if (!res.ok) {
+                    mostrarMensajeLineas(await leerMensajeErrorLineas(res), false);
+                    return;
+                }
+                sesionUsuario.lineas = await res.json();
+                renderizarLineasFrecuentes();
+                mostrarMensajeLineas(lineas.length ? 'Líneas frecuentes guardadas.' : 'Has quitado todas tus líneas frecuentes.', true);
+            } catch (_) {
+                mostrarMensajeLineas('No se ha podido conectar con el servidor.', false);
+            }
+        }
+
+        /** Activa o desactiva los avisos; para activarlos exige marcar el consentimiento (criterios 2 y 3). */
+        async function cambiarAvisosLineas(activar) {
+            const consentimiento = activar && document.getElementById('consentimientoAvisosLineas')?.checked === true;
+            if (activar && !consentimiento) {
+                mostrarMensajeLineas('Marca la casilla de consentimiento para activar los avisos.', false);
+                return;
+            }
+            if (activar && sesionUsuario.lineas.lineas.length === 0) {
+                mostrarMensajeLineas('Elige y guarda al menos una línea antes de activar los avisos.', false);
+                return;
+            }
+            try {
+                const res = await fetch('/api/usuarios/avisos', {
+                    method: 'PUT',
+                    headers: { ...headersAuth(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ activos: activar, consentimiento })
+                });
+                if (!res.ok) {
+                    mostrarMensajeLineas(await leerMensajeErrorLineas(res), false);
+                    return;
+                }
+                sesionUsuario.lineas = await res.json();
+                renderizarLineasFrecuentes();
+                mostrarMensajeLineas(activar ? 'Avisos activados.' : 'Avisos desactivados.', true);
+            } catch (_) {
+                mostrarMensajeLineas('No se ha podido conectar con el servidor.', false);
             }
         }
 
