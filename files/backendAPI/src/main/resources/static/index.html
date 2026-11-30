@@ -192,7 +192,7 @@
 
             <!-- Navegación + Acceso Usuario -->
             <div class="flex flex-wrap items-center justify-center gap-2.5">
-                <nav aria-label="Secciones principales" class="flex bg-black/20 backdrop-blur-xs p-1 rounded-xl text-xs font-semibold border border-white/15">
+                <nav aria-label="Secciones principales" class="flex flex-wrap justify-center max-w-full bg-black/20 backdrop-blur-xs p-1 rounded-xl text-xs font-semibold border border-white/15">
                     <button type="button" aria-controls="sec-rutas" aria-pressed="true" onclick="cambiarPestana('rutas')" id="tab-rutas" class="tab-btn active px-3.5 py-2 rounded-lg">
                         <i class="fa-solid fa-route mr-1.5"></i>Comparar Rutas
                     </button>
@@ -204,6 +204,9 @@
                     </button>
                     <button type="button" aria-controls="sec-mapa" aria-pressed="false" onclick="cambiarPestana('mapa')" id="tab-mapa" class="tab-btn px-3.5 py-2 rounded-lg">
                         <i class="fa-solid fa-diagram-project mr-1.5"></i>Mapa de líneas
+                    </button>
+                    <button type="button" aria-controls="sec-incidencias" aria-pressed="false" onclick="cambiarPestana('incidencias')" id="tab-incidencias" class="tab-btn px-3.5 py-2 rounded-lg">
+                        <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Incidencias
                     </button>
                 </nav>
 
@@ -476,6 +479,78 @@
                 </div>
             </div>
         </div>
+
+        <!-- PESTAÑA INCIDENCIAS (US-017, US-031 e incidencias declaradas por viajeros) -->
+        <div id="sec-incidencias" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <!-- Declarar una incidencia (solo viajeros con sesión) -->
+            <section class="lg:col-span-4 space-y-5">
+                <div class="card-surface rounded-2xl p-6">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-1">
+                        <span class="w-8 h-8 rounded-lg bg-red-50 text-[#E2001A] flex items-center justify-center text-sm">
+                            <i class="fa-solid fa-bullhorn"></i>
+                        </span>
+                        Declarar incidencia
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-4">Si varios viajeros declaran lo mismo en una línea, la incidencia gana confianza.</p>
+
+                    <div id="incidenciaSinSesion" class="hidden text-sm text-slate-600 space-y-3">
+                        <p>Inicia sesión como viajero para declarar una incidencia.</p>
+                        <button type="button" onclick="abrirModalUsuario(true)" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition">
+                            Iniciar sesión
+                        </button>
+                    </div>
+                    <p id="incidenciaRolNoViajero" class="hidden text-sm text-slate-600">
+                        Solo los viajeros pueden declarar incidencias. Con la cuenta de gestor puedes cerrar las incidencias declaradas desde la lista.
+                    </p>
+
+                    <form id="formDeclararIncidencia" class="hidden space-y-4" onsubmit="event.preventDefault(); declararIncidenciaUsuario();">
+                        <div>
+                            <label for="incidenciaLinea" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Línea</label>
+                            <select id="incidenciaLinea" required class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]"></select>
+                        </div>
+                        <div>
+                            <label for="incidenciaTipo" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Tipo</label>
+                            <select id="incidenciaTipo" required onchange="cambiarTipoIncidencia()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]"></select>
+                        </div>
+                        <div id="incidenciaEspecificacionBloque" class="hidden">
+                            <label for="incidenciaEspecificacion" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">¿Qué ocurre?</label>
+                            <input type="text" id="incidenciaEspecificacion" maxlength="200" placeholder="Describe brevemente la incidencia"
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]">
+                        </div>
+                        <div>
+                            <label for="incidenciaComentario" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Comentario (opcional)</label>
+                            <textarea id="incidenciaComentario" rows="3" maxlength="1000" placeholder="Por ejemplo: tren parado en Atocha"
+                                class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]"></textarea>
+                        </div>
+                        <button type="submit" id="btnDeclararIncidencia" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i> Enviar declaración
+                        </button>
+                    </form>
+                    <p id="incidenciaMensaje" class="hidden mt-3 text-sm rounded-xl px-3 py-2" role="status" aria-live="polite"></p>
+                </div>
+            </section>
+
+            <!-- Lista de incidencias -->
+            <section class="lg:col-span-8 space-y-5">
+                <div class="card-surface rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-triangle-exclamation text-[#E2001A]"></i>
+                            Incidencias en la red
+                        </h2>
+                        <p id="incidenciasResumen" class="text-xs text-slate-500">Avisos de Renfe, retrasos detectados y declaraciones de viajeros.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label for="incidenciasFiltroLinea" class="sr-only">Filtrar por línea</label>
+                        <select id="incidenciasFiltroLinea" onchange="cargarIncidencias()" class="flex-1 min-w-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
+                        <button type="button" onclick="cargarIncidencias()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2.5 rounded-xl font-bold transition flex items-center gap-2">
+                            <i class="fa-solid fa-rotate"></i> Actualizar
+                        </button>
+                    </div>
+                </div>
+                <div id="listaIncidencias" class="space-y-3" aria-live="polite" aria-atomic="false"></div>
+            </section>
+        </div>
     </main>
 
     <!-- PIE DE PÁGINA -->
@@ -660,6 +735,8 @@
                 txt.textContent = 'Iniciar sesión';
                 avatar.innerHTML = '<i class="fa-solid fa-user"></i>';
             }
+            // Incidencias: al entrar o salir de la sesión cambia quién puede declarar o cerrar
+            actualizarPanelIncidenciasSegunSesion();
         }
 
         async function cargarDatosUsuarioLogueado() {
@@ -969,7 +1046,7 @@
         // FUNCIONES DE RUTAS, LLEGADAS, ESTACIONES Y MAPA
         // ====================================================================================
         function cambiarPestana(pestana) {
-            ['rutas', 'llegadas', 'estaciones', 'mapa'].forEach(p => {
+            ['rutas', 'llegadas', 'estaciones', 'mapa', 'incidencias'].forEach(p => {
                 document.getElementById(`sec-${p}`).classList.add('hidden');
                 document.getElementById(`tab-${p}`).classList.remove('active');
                 document.getElementById(`tab-${p}`).setAttribute('aria-pressed', String(p === pestana));
@@ -982,6 +1059,7 @@
                 cargarTodasEstaciones();
             }
             if (pestana === 'mapa') { renderMapaLineas(); iniciarTrenesMapa(); } else { pararTrenesMapa(); }
+            if (pestana === 'incidencias') abrirPestanaIncidencias();
         }
 
         function setCriterio(c) {
@@ -1967,6 +2045,256 @@
             } catch (err) {
                 if (solicitud !== mapaSolicitudActual) return;
                 svg.innerHTML = `<text x="40" y="80" font-size="16" fill="#b91c1c">${err.message}</text>`;
+            }
+        }
+
+        // ====================================================================================
+        // INCIDENCIAS (US-017 / US-031 y declaraciones de viajeros)
+        // ====================================================================================
+
+        // Líneas que se pueden elegir al filtrar y al declarar: las del plano más los ramales.
+        const LINEAS_INCIDENCIAS = ['C1', 'C2', 'C3', 'C4', 'C4a', 'C4b', 'C5', 'C7', 'C8', 'C8a', 'C8b', 'C9', 'C10'];
+
+        // Texto e icono de cada origen, para que el viajero sepa de dónde sale cada incidencia.
+        const ORIGENES_INCIDENCIA = {
+            AVISO_OFICIAL: { texto: 'Aviso de Renfe', icono: 'fa-building', clase: 'bg-blue-50 text-blue-700' },
+            DETECCION_PROPIA: { texto: 'Detectada por retrasos', icono: 'fa-stopwatch', clase: 'bg-amber-50 text-amber-800' },
+            DECLARADA_POR_USUARIO: { texto: 'Declarada por viajeros', icono: 'fa-users', clase: 'bg-purple-50 text-purple-700' }
+        };
+
+        // Colores del nivel de confianza de las incidencias declaradas por viajeros.
+        const CLASES_CONFIANZA = {
+            BAJA: 'bg-slate-100 text-slate-600',
+            MEDIA: 'bg-amber-100 text-amber-800',
+            ALTA: 'bg-red-100 text-red-700'
+        };
+
+        let tiposIncidencia = [];
+        let incidenciasInicializadas = false;
+        // Rol con el que se pintó la lista por última vez (el gestor ve el botón de cerrar)
+        let rolIncidenciasPintado = undefined;
+
+        // Prepara la pestaña la primera vez que se abre (selectores y tipos) y carga la lista.
+        // Lo necesitamos para no pedir nada al servidor hasta que el usuario entra en Incidencias.
+        async function abrirPestanaIncidencias() {
+            if (!incidenciasInicializadas) {
+                incidenciasInicializadas = true;
+                rellenarSelectoresLineasIncidencias();
+                await cargarTiposIncidencia();
+            }
+            cargarIncidencias();
+            actualizarPanelIncidenciasSegunSesion();
+        }
+
+        // Rellena el filtro de la lista y el desplegable del formulario con las líneas.
+        function rellenarSelectoresLineasIncidencias() {
+            const opciones = LINEAS_INCIDENCIAS.map(l => `<option value="${l}">${l}</option>`).join('');
+            document.getElementById('incidenciasFiltroLinea').innerHTML =
+                '<option value="">Activas en todas las líneas</option>' + opciones;
+            document.getElementById('incidenciaLinea').innerHTML =
+                '<option value="">Elige una línea</option>' + opciones;
+        }
+
+        // Pide al servidor la lista cerrada de tipos que puede declarar un viajero.
+        async function cargarTiposIncidencia() {
+            const select = document.getElementById('incidenciaTipo');
+            try {
+                const res = await fetch('/api/incidencias/tipos');
+                if (!res.ok) throw new Error();
+                tiposIncidencia = await res.json();
+                select.innerHTML = '<option value="">Elige un tipo</option>' + tiposIncidencia
+                    .map(t => `<option value="${escaparHtml(t.codigo)}">${escaparHtml(t.etiqueta)}</option>`).join('');
+            } catch (_) {
+                select.innerHTML = '<option value="">No se han podido cargar los tipos</option>';
+            }
+        }
+
+        // Enseña el campo "¿Qué ocurre?" solo con el tipo OTRO, que obliga a escribirlo.
+        function cambiarTipoIncidencia() {
+            const tipo = tiposIncidencia.find(t => t.codigo === document.getElementById('incidenciaTipo').value);
+            const requiere = !!(tipo && tipo.requiereEspecificacion);
+            document.getElementById('incidenciaEspecificacionBloque').classList.toggle('hidden', !requiere);
+            document.getElementById('incidenciaEspecificacion').required = requiere;
+        }
+
+        // Muestra el formulario solo a los viajeros con sesión; a los demás, el motivo.
+        // Se llama al abrir la pestaña y cada vez que cambia la sesión.
+        function actualizarPanelIncidenciasSegunSesion() {
+            const form = document.getElementById('formDeclararIncidencia');
+            if (!form) return;
+            const usuario = sesionUsuario.usuario;
+            document.getElementById('incidenciaSinSesion').classList.toggle('hidden', !!usuario);
+            document.getElementById('incidenciaRolNoViajero').classList.toggle('hidden', !usuario || usuario.rol === 'VIAJERO');
+            form.classList.toggle('hidden', !usuario || usuario.rol !== 'VIAJERO');
+            // La lista cambia para el gestor (botón de cerrar): se repinta si está abierta y el rol
+            // ha cambiado desde la última vez (entrar o salir de la sesión), no en cada llamada.
+            const rol = usuario ? usuario.rol : null;
+            if (incidenciasInicializadas && rol !== rolIncidenciasPintado
+                && !document.getElementById('sec-incidencias').classList.contains('hidden')) {
+                cargarIncidencias();
+            }
+        }
+
+        // Carga las incidencias: sin filtro, las activas de todas las líneas; con línea, sus
+        // activas y las finalizadas en las últimas 24 h (US-031, criterios 1, 4 y 5).
+        async function cargarIncidencias() {
+            const lista = document.getElementById('listaIncidencias');
+            const linea = document.getElementById('incidenciasFiltroLinea').value;
+            rolIncidenciasPintado = sesionUsuario.usuario ? sesionUsuario.usuario.rol : null;
+            lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando incidencias…</div>`;
+            try {
+                const url = linea ? `/api/incidencias?linea=${encodeURIComponent(linea)}` : '/api/incidencias';
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(await leerMensajeErrorIncidencias(res));
+                const incidencias = await res.json();
+                const activas = incidencias.filter(i => i.activa).length;
+                document.getElementById('incidenciasResumen').textContent = linea
+                    ? `${linea}: ${activas} activa(s) y ${incidencias.length - activas} finalizada(s) en las últimas 24 h.`
+                    : `${activas} incidencia(s) activa(s) en la red.`;
+                if (incidencias.length === 0) {
+                    lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-slate-600 flex items-center gap-3">
+                        <i class="fa-solid fa-circle-check text-emerald-600 text-lg"></i>
+                        ${linea ? `No hay incidencias en la ${escaparHtml(linea)} en las últimas 24 horas.` : 'No hay incidencias activas en la red en este momento.'}
+                    </div>`;
+                    return;
+                }
+                lista.innerHTML = incidencias.map(tarjetaIncidencia).join('');
+            } catch (e) {
+                lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-red-700 flex items-center gap-3">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    No se han podido cargar las incidencias${e.message ? ': ' + escaparHtml(e.message) : '.'}
+                </div>`;
+            }
+        }
+
+        // Dibuja la tarjeta de una incidencia: línea, origen, estado, descripción, horas y,
+        // en las declaradas, su nivel de confianza (US-031, criterio 2).
+        function tarjetaIncidencia(i) {
+            const color = colorDeLinea(String(i.linea).replace(/[ab]$/, ''));
+            const origen = ORIGENES_INCIDENCIA[i.origen] || { texto: i.origen, icono: 'fa-circle-info', clase: 'bg-slate-100 text-slate-600' };
+            const tipo = tiposIncidencia.find(t => t.codigo === i.tipo);
+            const titulo = i.origen === 'DECLARADA_POR_USUARIO' && tipo ? tipo.etiqueta
+                : i.origen === 'DETECCION_PROPIA' ? 'Retrasos acumulados' : 'Aviso oficial';
+            const estado = i.activa
+                ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Activa</span>'
+                : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Finalizada</span>';
+            const confianza = i.nivelConfianza
+                ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${CLASES_CONFIANZA[i.nivelConfianza] || ''}">
+                       Confianza ${escaparHtml(i.nivelConfianza.toLowerCase())} · ${i.numeroDeclarantes} viajero(s)</span>`
+                : '';
+            const puedeCerrar = i.activa && i.origen === 'DECLARADA_POR_USUARIO' && sesionUsuario.usuario?.rol === 'GESTOR';
+            const botonCerrar = puedeCerrar
+                ? `<button type="button" onclick="cerrarIncidenciaDeclarada(${Number(i.id)})" class="text-xs bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg font-bold transition">
+                       <i class="fa-solid fa-check mr-1"></i>Cerrar</button>`
+                : '';
+            return `<article class="card-surface rounded-2xl p-5 border-l-4 ${i.activa ? '' : 'opacity-70'}" style="border-left-color:${color}">
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                    <span class="text-xs font-extrabold text-white px-2 py-0.5 rounded-md" style="background:${color}">${escaparHtml(i.linea)}</span>
+                    <h3 class="text-sm font-bold text-slate-800">${escaparHtml(titulo)}</h3>
+                    ${estado}
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${origen.clase}"><i class="fa-solid ${origen.icono} mr-1"></i>${escaparHtml(origen.texto)}</span>
+                    ${confianza}
+                </div>
+                <p class="text-sm text-slate-700 mb-3">${escaparHtml(i.descripcion || 'Sin descripción')}</p>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-xs text-slate-500">
+                        Inicio: ${formatearFechaIncidencia(i.inicio)} · Última actualización: ${formatearFechaIncidencia(i.ultimaActualizacion)}
+                        ${i.fin ? ` · Fin: ${formatearFechaIncidencia(i.fin)}` : ''}
+                    </p>
+                    ${botonCerrar}
+                </div>
+            </article>`;
+        }
+
+        // Escribe una fecha del servidor (hora de Madrid) como "30/11 19:14"; la necesitan las tarjetas.
+        function formatearFechaIncidencia(valor) {
+            if (!valor) return '—';
+            const fecha = new Date(valor);
+            if (isNaN(fecha)) return escaparHtml(valor);
+            return fecha.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Mensajes por código de error, para cuando el servidor no manda el suyo (con Spring Boot 4
+        // hace falta spring.web.error.include-message para que lo mande).
+        const MENSAJES_ERROR_INCIDENCIAS = {
+            400: 'Revisa los datos: la línea o el tipo no son válidos, o falta describir la incidencia.',
+            401: 'Tu sesión ha caducado. Vuelve a iniciar sesión.',
+            403: 'Tu cuenta no tiene permiso para esta acción.',
+            404: 'La incidencia ya no existe.',
+            409: 'Ya has declarado esta incidencia. Cada viajero cuenta una sola vez.'
+        };
+
+        // Saca el mensaje de error del servidor (campo "message") o, si no viene, uno según el código.
+        // Lo necesitamos para explicar al usuario por qué no se ha podido declarar o cerrar.
+        async function leerMensajeErrorIncidencias(res) {
+            let mensaje = null;
+            try {
+                const cuerpo = await res.json();
+                mensaje = cuerpo.message || cuerpo.detail || null;
+            } catch (_) { /* respuesta sin JSON */ }
+            return mensaje || MENSAJES_ERROR_INCIDENCIAS[res.status] || `Error ${res.status} del servidor.`;
+        }
+
+        // Enseña un mensaje de éxito o de error bajo el formulario de declarar.
+        function mostrarMensajeIncidencia(texto, ok) {
+            const p = document.getElementById('incidenciaMensaje');
+            p.textContent = texto;
+            p.className = `mt-3 text-sm rounded-xl px-3 py-2 ${ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`;
+        }
+
+        // Envía la declaración del viajero. Si ya existía la misma incidencia en la línea, el
+        // servidor la suma a ella y sube su confianza; luego se enseña la lista de esa línea.
+        async function declararIncidenciaUsuario() {
+            const boton = document.getElementById('btnDeclararIncidencia');
+            const linea = document.getElementById('incidenciaLinea').value;
+            boton.disabled = true;
+            try {
+                const res = await fetch('/api/incidencias', {
+                    method: 'POST',
+                    headers: headersAuth(),
+                    body: JSON.stringify({
+                        linea,
+                        tipo: document.getElementById('incidenciaTipo').value,
+                        especificacion: document.getElementById('incidenciaEspecificacion').value,
+                        comentario: document.getElementById('incidenciaComentario').value
+                    })
+                });
+                if (res.status === 401) {
+                    limpiarSesionLocal();
+                    mostrarMensajeIncidencia('Tu sesión ha caducado. Vuelve a iniciar sesión.', false);
+                    return;
+                }
+                if (!res.ok) {
+                    mostrarMensajeIncidencia(await leerMensajeErrorIncidencias(res), false);
+                    return;
+                }
+                const grupo = await res.json();
+                mostrarMensajeIncidencia(grupo.numeroDeclarantes > 1
+                    ? `Gracias. Ya la habían declarado otros viajeros: ahora sois ${grupo.numeroDeclarantes} (confianza ${grupo.nivelConfianza.toLowerCase()}).`
+                    : 'Gracias. Tu incidencia se ha registrado.', true);
+                document.getElementById('formDeclararIncidencia').reset();
+                cambiarTipoIncidencia();
+                document.getElementById('incidenciasFiltroLinea').value = linea;
+                cargarIncidencias();
+            } catch (_) {
+                mostrarMensajeIncidencia('No se ha podido conectar con el servidor.', false);
+            } finally {
+                boton.disabled = false;
+            }
+        }
+
+        // Un gestor cierra una incidencia declarada por viajeros (estas no se cierran solas).
+        async function cerrarIncidenciaDeclarada(id) {
+            if (!confirm('¿Cerrar esta incidencia? Pasará a finalizada.')) return;
+            try {
+                const res = await fetch(`/api/incidencias/${id}/finalizar`, { method: 'PUT', headers: headersAuth() });
+                if (!res.ok) {
+                    alert(await leerMensajeErrorIncidencias(res));
+                    return;
+                }
+                cargarIncidencias();
+            } catch (_) {
+                alert('No se ha podido conectar con el servidor.');
             }
         }
 
