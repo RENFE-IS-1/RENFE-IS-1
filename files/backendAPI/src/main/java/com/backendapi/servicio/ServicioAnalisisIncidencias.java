@@ -37,8 +37,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -73,10 +71,9 @@ public class ServicioAnalisisIncidencias {
      * Prefijo de los trip_id del núcleo de Cercanías Madrid en el feed de Renfe. El feed en tiempo real
      * es nacional: sin este filtro, un tren de la C3 de Valencia contaría como de la C3 de Madrid.
      */
-    static final String PREFIJO_VIAJES_MADRID = "10";
+    static final String PREFIJO_VIAJES_MADRID = ServicioIncidencias.PREFIJO_VIAJES_MADRID;
 
     /** Nombre comercial de una línea dentro de un trip_id, p. ej. "C3" o "C4a" (igual que ServicioIncidencias). */
-    private static final Pattern PATRON_LINEA = Pattern.compile("(C\\d+[a-z]?)", Pattern.CASE_INSENSITIVE);
 
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
@@ -335,14 +332,8 @@ public class ServicioAnalisisIncidencias {
      * mezclar trenes de otros núcleos que el feed nacional llama igual (C3 de Valencia, etc.).
      */
     String lineaDeViajeMadrid(String tripId) {
-        Viaje viaje = red.getViaje(tripId);
-        if (viaje != null) {
-            Linea l = red.getLinea(viaje.getRouteId());
-            if (l != null && l.getShortName() != null && !l.getShortName().isBlank()) return l.getShortName().trim();
-        }
-        if (tripId == null || !tripId.startsWith(PREFIJO_VIAJES_MADRID)) return null;
-        Matcher m = PATRON_LINEA.matcher(tripId);
-        return m.find() ? ServicioIncidencias.nombreComercial(m.group(1)) : null;
+        // Misma regla que la detección de incidencias (revisión: antes estaba copiada aquí y allí no)
+        return ServicioIncidencias.lineaDeViajeMadrid(red, tripId);
     }
 
     /**

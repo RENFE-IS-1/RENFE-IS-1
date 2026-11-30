@@ -63,6 +63,12 @@ public class ServicioIncidencias {
     /** Nombre comercial de una línea de Cercanías dentro de un trip_id, p. ej. "C3" o "C4a". */
     private static final Pattern PATRON_LINEA = Pattern.compile("(C\\d+[a-z]?)", Pattern.CASE_INSENSITIVE);
 
+    /**
+     * Prefijo de los trip_id del núcleo de Cercanías Madrid en el feed de Renfe, que es nacional
+     * ("10…" Madrid, "30…" Sevilla, "40…" Valencia…).
+     */
+    static final String PREFIJO_VIAJES_MADRID = "10";
+
     /** Tipo que se guarda en las incidencias de avisos oficiales: el feed de Renfe no manda título. */
     static final String TIPO_AVISO_OFICIAL = "AVISO_OFICIAL";
 
@@ -167,13 +173,29 @@ public class ServicioIncidencias {
      * de trenes (RutasController). Devuelve null si no se puede averiguar.
      */
     private String lineaDeViaje(String tripId) {
+        return lineaDeViajeMadrid(red, tripId);
+    }
+
+    /**
+     * Línea de Madrid de un tren a partir de su trip_id, o null si no es de Madrid o no se sabe.
+     * Si el viaje está en los horarios GTFS (que solo cargan Madrid) se usa su línea. Si no, solo se
+     * saca la línea del propio trip_id cuando empieza por el prefijo del núcleo de Madrid ("10…").
+     *
+     * Revisión: el feed en tiempo real es de toda España y otros núcleos también tienen C1, C2, C3…
+     * Antes los retrasos de la C3 de Sevilla ("3032D18779C3") contaban como de la C3 de Madrid y se
+     * registraban incidencias falsas. ServicioAnalisisIncidencias ya filtraba así; ahora las dos
+     * clases usan este mismo método para que no vuelvan a divergir.
+     */
+    static String lineaDeViajeMadrid(RedTransporte red, String tripId) {
+        if (tripId == null) return null;
         Viaje viaje = red.getViaje(tripId);
         if (viaje != null) {
             Linea linea = red.getLinea(viaje.getRouteId());
             if (linea != null && linea.getShortName() != null && !linea.getShortName().isBlank()) {
-                return linea.getShortName();
+                return linea.getShortName().trim();
             }
         }
+        if (!tripId.startsWith(PREFIJO_VIAJES_MADRID)) return null;
         Matcher m = PATRON_LINEA.matcher(tripId);
         return m.find() ? nombreComercial(m.group(1)) : null;
     }

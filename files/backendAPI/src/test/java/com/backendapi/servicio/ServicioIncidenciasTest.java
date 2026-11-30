@@ -150,9 +150,9 @@ class ServicioIncidenciasTest {
     @Test
     void tripIdNoEstaEnLosHorarios_obtieneLaLineaDelTripId() {
         red.reemplazarRetrasos(Map.of(
-                "5001_C5_X", List.of(RetrasoParada.deTodoElViaje(700)),
-                "5002_C5_X", List.of(RetrasoParada.deTodoElViaje(700)),
-                "5003_C5_X", List.of(RetrasoParada.deTodoElViaje(700))));
+                "1032D5001C5", List.of(RetrasoParada.deTodoElViaje(700)),
+                "1032D5002C5", List.of(RetrasoParada.deTodoElViaje(700)),
+                "1032D5003C5", List.of(RetrasoParada.deTodoElViaje(700))));
 
         servicio.detectarIncidenciasPorRetraso(AHORA);
 
@@ -476,8 +476,8 @@ class ServicioIncidenciasTest {
         red.addViaje(new Viaje("1001J1C4a", "R_C4a", "SVC"));
         red.reemplazarRetrasos(Map.of(
                 "1001J1C4a", List.of(RetrasoParada.deTodoElViaje(700)),
-                "9002X2C4a", List.of(RetrasoParada.deTodoElViaje(700)),
-                "9003X3C4A", List.of(RetrasoParada.deTodoElViaje(700))));
+                "1032D9002C4a", List.of(RetrasoParada.deTodoElViaje(700)),
+                "1032D9003C4A", List.of(RetrasoParada.deTodoElViaje(700))));
 
         servicio.detectarIncidenciasPorRetraso(AHORA);
 
@@ -773,5 +773,21 @@ class ServicioIncidenciasTest {
                 servicio.listarIncidencias("C99", AHORA));
 
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
+    }
+
+    /**
+     * El feed de Renfe es nacional: tres C3 retrasados de Sevilla ("30…") y Valencia ("40…") no son de
+     * la C3 de Madrid y no deben crear ninguna incidencia.
+     */
+    @Test
+    void trenesDeOtrosNucleos_noCuentanComoDeMadrid() {
+        red.reemplazarRetrasos(Map.of(
+                "3032D18779C3", List.of(RetrasoParada.deTodoElViaje(900)),
+                "3032D18780C3", List.of(RetrasoParada.deTodoElViaje(900)),
+                "4032D84061C3", List.of(RetrasoParada.deTodoElViaje(900))));
+
+        servicio.detectarIncidenciasPorRetraso(AHORA);
+
+        verify(repositorio, never()).save(any());
     }
 }
