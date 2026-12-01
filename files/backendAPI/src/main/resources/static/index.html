@@ -706,6 +706,20 @@
     </footer>
 
     <!-- MODAL DE CUENTA / LOGIN / REGISTRO / PANEL PERSONAL (EP-08) -->
+    <!-- Detalle de una incidencia (US-031, criterio 3): se abre desde una ruta o desde la lista y
+         al cerrarlo se vuelve a donde estaba el usuario, con los resultados intactos. -->
+    <div id="modalIncidencia" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+         onclick="if (event.target === this) cerrarDetalleIncidencia()">
+        <div role="dialog" aria-modal="true" aria-labelledby="tituloDetalleIncidencia" class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100 p-6 relative">
+            <button type="button" onclick="cerrarDetalleIncidencia()" aria-label="Cerrar el detalle de la incidencia" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 text-xl font-bold flex items-center justify-center">&times;</button>
+            <div id="contenidoDetalleIncidencia"></div>
+            <button type="button" id="btnVolverDetalleIncidencia" onclick="cerrarDetalleIncidencia()"
+                class="mt-5 w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-arrow-left"></i><span id="textoVolverDetalleIncidencia">Volver</span>
+            </button>
+        </div>
+    </div>
+
     <div id="modalUsuario" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
         <div role="dialog" aria-modal="true" aria-labelledby="tituloModalUsuario" class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100 p-6 relative">
             <button type="button" onclick="cerrarModalUsuario()" aria-label="Cerrar ventana de usuario" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 text-xl font-bold flex items-center justify-center">&times;</button>
@@ -841,6 +855,8 @@
         let criterioActual = 'tiempo';
         let listaEstacionesCache = [];
         let ultimaBusquedaRutas = { origen: '', destino: '', criterio: 'tiempo' };
+        // Rutas que se están mostrando; el detalle de una incidencia las usa para decir qué tramo afecta (US-031)
+        let rutasMostradas = [];
         let turnoRellenoRapido = 'origen';
 
         function rellenarNodoRapido(nombre) {
@@ -961,6 +977,14 @@
             if (focoAnteriorModalUsuario?.isConnected) focoAnteriorModalUsuario.focus();
             focoAnteriorModalUsuario = null;
         }
+
+        // Escape cierra el detalle de una incidencia y devuelve al usuario a donde estaba (US-031)
+        document.addEventListener('keydown', evento => {
+            if (evento.key === 'Escape' && !document.getElementById('modalIncidencia').classList.contains('hidden')) {
+                evento.preventDefault();
+                cerrarDetalleIncidencia();
+            }
+        });
 
         document.addEventListener('keydown', evento => {
             const modal = document.getElementById('modalUsuario');
@@ -1449,6 +1473,7 @@
                 document.getElementById('badgeCriterio').innerText = `POR ${criterioActual.toUpperCase()}`;
 
                 container.innerHTML = '';
+                rutasMostradas = rutas;
                 rutas.forEach((r, idx) => {
                     const esMejor = idx === 0;
                     const duracion = r.tiempoTotalMinutos || 0;
@@ -1487,6 +1512,7 @@
                                     <span class="text-lg font-extrabold text-slate-800">${hLlegada}</span>
                                 </div>
                             </div>
+                            <div id="avisos-ruta-${idx}"></div>
                             <div class="border-t border-slate-100 pt-3 space-y-2">
                                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido</p>
                                 ${renderTramosDetalle(r.tramos)}
@@ -1494,6 +1520,7 @@
                         </div>
                     `;
                 });
+                mostrarIncidenciasEnRutas(rutas);
             } catch (err) {
                 header.classList.add('hidden');
                 container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center font-bold text-sm"><i class="fa-solid fa-triangle-exclamation mr-2"></i>${err.message}</div>`;
@@ -2528,9 +2555,7 @@
         function tarjetaIncidencia(i) {
             const color = colorDeLinea(String(i.linea).replace(/[ab]$/, ''));
             const origen = ORIGENES_INCIDENCIA[i.origen] || { texto: i.origen, icono: 'fa-circle-info', clase: 'bg-slate-100 text-slate-600' };
-            const tipo = tiposIncidencia.find(t => t.codigo === i.tipo);
-            const titulo = i.origen === 'DECLARADA_POR_USUARIO' && tipo ? tipo.etiqueta
-                : i.origen === 'DETECCION_PROPIA' ? 'Retrasos acumulados' : 'Aviso oficial';
+            const titulo = tituloIncidencia(i);
             const estado = i.activa
                 ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Activa</span>'
                 : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Finalizada</span>';
@@ -2557,9 +2582,154 @@
                         Inicio: ${formatearFechaIncidencia(i.inicio)} · Última actualización: ${formatearFechaIncidencia(i.ultimaActualizacion)}
                         ${i.fin ? ` · Fin: ${formatearFechaIncidencia(i.fin)}` : ''}
                     </p>
-                    ${botonCerrar}
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="abrirDetalleIncidencia(${Number(i.id)}, 'lista')"
+                            class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-bold transition">
+                            <i class="fa-solid fa-circle-info mr-1"></i>Ver detalle</button>
+                        ${botonCerrar}
+                    </div>
                 </div>
             </article>`;
+        }
+
+        // Título corto de una incidencia según su origen; lo usan la tarjeta, el detalle y los avisos de las rutas.
+        function tituloIncidencia(i) {
+            const tipo = tiposIncidencia.find(t => t.codigo === i.tipo);
+            return i.origen === 'DECLARADA_POR_USUARIO' && tipo ? tipo.etiqueta
+                : i.origen === 'DECLARADA_POR_USUARIO' ? 'Declarada por viajeros'
+                : i.origen === 'DETECCION_PROPIA' ? 'Retrasos acumulados' : 'Aviso oficial';
+        }
+
+        // Título y descripción en una línea, sin repetir la descripción cuando es igual al título
+        // (pasa en las declaradas sin comentario); lo usan los avisos de las rutas.
+        function textoCortoIncidencia(i) {
+            const titulo = tituloIncidencia(i);
+            const descripcion = (i.descripcion || '').trim();
+            return !descripcion || descripcion === titulo ? titulo : `${titulo}: ${descripcion}`;
+        }
+
+        // --- Detalle de una incidencia y vuelta a los resultados de la ruta (US-031, criterio 3) ---
+
+        // Desde dónde se abrió el detalle, para volver allí al cerrarlo
+        let origenDetalleIncidencia = { contexto: null, indiceRuta: null, boton: null };
+
+        // Busca las incidencias activas que afectan a las líneas de cada ruta mostrada y añade a su
+        // tarjeta un aviso con un botón para abrir cada una. Si falla, las rutas se quedan como están.
+        async function mostrarIncidenciasEnRutas(rutas) {
+            let activas;
+            try {
+                const res = await fetch('/api/incidencias');
+                if (!res.ok) return;
+                activas = await res.json();
+            } catch (_) { return; }
+            if (tiposIncidencia.length === 0) await cargarTiposIncidencia();
+            rutas.forEach((r, idx) => {
+                const cont = document.getElementById(`avisos-ruta-${idx}`);
+                if (!cont) return;
+                const lineas = new Set((r.tramos || []).map(t => t.linea?.shortName).filter(Boolean));
+                const afectan = activas.filter(i => lineas.has(i.linea));
+                if (afectan.length === 0) return;
+                cont.innerHTML = `
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5" role="status">
+                        <p class="font-bold text-amber-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
+                           ${afectan.length === 1 ? 'Hay 1 incidencia activa' : `Hay ${afectan.length} incidencias activas`} en las líneas de esta ruta</p>
+                        ${afectan.map(i => `
+                            <button type="button" onclick="abrirDetalleIncidencia(${Number(i.id)}, 'ruta', ${idx}, this)"
+                                class="w-full text-left flex items-center gap-2 bg-white hover:bg-amber-100 border border-amber-100 rounded-lg px-2.5 py-1.5 transition">
+                                <span class="px-1.5 py-0.5 rounded text-white font-bold text-[10px]" style="background:${colorDeLinea(String(i.linea).replace(/[ab]$/, ''))}">${escaparHtml(i.linea)}</span>
+                                <span class="flex-1 min-w-0 truncate text-slate-700">${escaparHtml(textoCortoIncidencia(i))}</span>
+                                <span class="text-[#E2001A] font-bold whitespace-nowrap">Ver detalle <i class="fa-solid fa-chevron-right text-[9px]"></i></span>
+                            </button>`).join('')}
+                    </div>`;
+            });
+        }
+
+        // Abre el detalle de una incidencia: la pide al servidor y la muestra en una ventana encima de
+        // la página, sin borrar los resultados de la ruta, para poder volver a ellos al cerrarla.
+        async function abrirDetalleIncidencia(id, contexto, indiceRuta = null, boton = null) {
+            origenDetalleIncidencia = { contexto, indiceRuta, boton: boton || document.activeElement };
+            const modal = document.getElementById('modalIncidencia');
+            const cont = document.getElementById('contenidoDetalleIncidencia');
+            document.getElementById('textoVolverDetalleIncidencia').textContent =
+                contexto === 'ruta' ? 'Volver a los resultados de la ruta' : 'Volver a las incidencias';
+            cont.innerHTML = '<p class="text-sm text-slate-500 py-6 text-center"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando la incidencia…</p>';
+            modal.classList.remove('hidden');
+            document.getElementById('btnVolverDetalleIncidencia').focus();
+            try {
+                if (tiposIncidencia.length === 0) await cargarTiposIncidencia();
+                const res = await fetch(`/api/incidencias/${encodeURIComponent(id)}`);
+                if (!res.ok) throw new Error(await leerMensajeErrorIncidencias(res));
+                cont.innerHTML = htmlDetalleIncidencia(await res.json(), contexto === 'ruta' ? rutasMostradas[indiceRuta] : null);
+            } catch (e) {
+                cont.innerHTML = `<p class="text-sm text-red-700 py-4" role="alert"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
+                    No se ha podido abrir la incidencia${e.message ? ': ' + escaparHtml(e.message) : '.'}</p>`;
+            }
+        }
+
+        // Construye el contenido del detalle: estado, origen, descripción completa, horas, duración,
+        // confianza de las declaradas y, si se abrió desde una ruta, los tramos de esa ruta afectados.
+        function htmlDetalleIncidencia(i, ruta) {
+            const color = colorDeLinea(String(i.linea).replace(/[ab]$/, ''));
+            const origen = ORIGENES_INCIDENCIA[i.origen] || { texto: i.origen, icono: 'fa-circle-info', clase: 'bg-slate-100 text-slate-600' };
+            const explicacionOrigen = {
+                AVISO_OFICIAL: 'Aviso publicado por Renfe en su servicio de incidencias.',
+                DETECCION_PROPIA: 'Detectada por la aplicación al ver varios trenes de la línea con retraso.',
+                DECLARADA_POR_USUARIO: 'Cuantos más viajeros la declaran, más confianza tiene.'
+            }[i.origen] || '';
+            const finRef = i.fin ? new Date(i.fin) : new Date();
+            const minutos = Math.max(0, Math.round((finRef - new Date(i.inicio)) / 60000));
+            const duracion = minutos >= 60 * 24 ? `${Math.floor(minutos / 1440)} día(s) y ${Math.floor((minutos % 1440) / 60)} h`
+                : minutos >= 60 ? `${Math.floor(minutos / 60)} h ${minutos % 60} min` : `${minutos} min`;
+
+            let bloqueRuta = '';
+            if (ruta) {
+                const tramos = (ruta.tramos || []).filter(t => t.linea?.shortName === i.linea);
+                if (tramos.length) {
+                    bloqueRuta = `<div class="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                        <p class="font-bold mb-1"><i class="fa-solid fa-route mr-1"></i>Tramos de tu ruta en la ${escaparHtml(i.linea)}</p>
+                        <ul class="space-y-0.5">${tramos.map(t => `<li>${escaparHtml(t.origen?.nombre || '')} ➔ ${escaparHtml(t.destino?.nombre || '')}
+                            (${escaparHtml((t.horaSalida || '').substring(0, 5))}–${escaparHtml((t.horaLlegada || '').substring(0, 5))})</li>`).join('')}</ul>
+                    </div>`;
+                }
+            }
+
+            return `
+                <div class="flex flex-wrap items-center gap-2 pr-8">
+                    <span class="text-sm font-extrabold text-white px-2.5 py-0.5 rounded-md" style="background:${color}">${escaparHtml(i.linea)}</span>
+                    ${i.activa
+                        ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Activa</span>'
+                        : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Finalizada</span>'}
+                </div>
+                <h2 id="tituloDetalleIncidencia" class="text-lg font-bold text-slate-800 mt-2">${escaparHtml(tituloIncidencia(i))}</h2>
+                ${i.descripcion && i.descripcion.trim() !== tituloIncidencia(i)
+                    ? `<p class="text-sm text-slate-700 mt-2 whitespace-pre-line">${escaparHtml(i.descripcion)}</p>` : ''}
+                <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">Inicio</dt><dd class="text-slate-800 font-semibold">${formatearFechaIncidencia(i.inicio)}</dd></div>
+                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">Última actualización</dt><dd class="text-slate-800 font-semibold">${formatearFechaIncidencia(i.ultimaActualizacion)}</dd></div>
+                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">${i.activa ? 'Activa desde hace' : 'Duró'}</dt><dd class="text-slate-800 font-semibold">${duracion}</dd></div>
+                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">Fin</dt><dd class="text-slate-800 font-semibold">${i.fin ? formatearFechaIncidencia(i.fin) : 'Sigue activa'}</dd></div>
+                </dl>
+                <div class="mt-4 text-xs rounded-xl p-3 ${origen.clase}">
+                    <p class="font-bold"><i class="fa-solid ${origen.icono} mr-1"></i>${escaparHtml(origen.texto)}</p>
+                    <p class="mt-0.5">${escaparHtml(explicacionOrigen)}</p>
+                    ${i.nivelConfianza ? `<p class="mt-1 font-semibold">Confianza ${escaparHtml(i.nivelConfianza.toLowerCase())}: ${i.numeroDeclarantes} viajero(s) la han declarado.</p>` : ''}
+                </div>
+                ${bloqueRuta}`;
+        }
+
+        // Cierra el detalle y devuelve al usuario a donde estaba: con los resultados de la ruta
+        // intactos y el foco en el botón con el que abrió la incidencia.
+        function cerrarDetalleIncidencia() {
+            document.getElementById('modalIncidencia').classList.add('hidden');
+            const { contexto, indiceRuta, boton } = origenDetalleIncidencia;
+            if (contexto === 'ruta' && document.getElementById('sec-rutas').classList.contains('hidden')) cambiarPestana('rutas');
+            if (boton?.isConnected) {
+                boton.focus({ preventScroll: true });
+                boton.scrollIntoView({ block: 'center' });
+            } else if (contexto === 'ruta') {
+                document.getElementById(`avisos-ruta-${indiceRuta}`)?.scrollIntoView({ block: 'center' });
+            }
+            origenDetalleIncidencia = { contexto: null, indiceRuta: null, boton: null };
         }
 
         // Escribe una fecha del servidor (hora de Madrid) como "30/11 19:14"; la necesitan las tarjetas.

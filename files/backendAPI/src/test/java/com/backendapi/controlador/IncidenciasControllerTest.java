@@ -317,4 +317,39 @@ class IncidenciasControllerTest {
         org.junit.jupiter.api.Assertions.assertTrue(lista.get(0).get("activa").asBoolean());
         org.junit.jupiter.api.Assertions.assertFalse(lista.get(lista.size() - 1).get("activa").asBoolean());
     }
+
+    // --- US-031 criterio 3: abrir una incidencia para ver sus detalles ---
+
+    /** El detalle de una incidencia se puede abrir sin sesión y trae sus datos, sin los del usuario. */
+    @Test
+    void detalle_devuelveLaIncidenciaSinDatosDelUsuario() throws Exception {
+        MvcResult declarada = declarar(sesionDeViajeroNuevo(), "C5", "SEGURIDAD");
+        long id = objectMapper.readTree(declarada.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(get("/api/incidencias/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.linea").value("C5"))
+                .andExpect(jsonPath("$.activa").value(true))
+                .andExpect(jsonPath("$.origen").value("DECLARADA_POR_USUARIO"))
+                .andExpect(jsonPath("$.inicio").exists())
+                .andExpect(jsonPath("$.ultimaActualizacion").exists())
+                .andExpect(jsonPath("$.usuario").doesNotExist())
+                .andExpect(jsonPath("$.declaraciones").doesNotExist());
+    }
+
+    /** Una incidencia que no existe responde 404. */
+    @Test
+    void detalle_incidenciaQueNoExiste_responde404() throws Exception {
+        mockMvc.perform(get("/api/incidencias/999999999"))
+                .andExpect(status().isNotFound());
+    }
+
+    /** Las rutas fijas (/tipos) siguen funcionando aunque exista /{id}. */
+    @Test
+    void tipos_sigueFuncionandoConElDetalle() throws Exception {
+        mockMvc.perform(get("/api/incidencias/tipos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").exists());
+    }
 }

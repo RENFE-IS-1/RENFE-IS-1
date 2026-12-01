@@ -813,4 +813,24 @@ class ServicioIncidenciasTest {
 
         assertEquals(List.of(activa, finalizada), resultado);
     }
+
+    // --- US-031 criterio 3: detalle de una incidencia ---
+
+    /** Devuelve la incidencia pedida. */
+    @Test
+    void obtenerIncidencia_existente_laDevuelve() {
+        Incidencia incidencia = new Incidencia("C3", "AVISO_OFICIAL", "Obras", OrigenIncidencia.AVISO_OFICIAL, "A1", AHORA);
+        when(repositorio.findById(7L)).thenReturn(Optional.of(incidencia));
+
+        assertSame(incidencia, servicio.obtenerIncidencia(7L));
+    }
+
+    /** Una incidencia que no existe da 404. */
+    @Test
+    void obtenerIncidencia_noExiste_da404() {
+        when(repositorio.findById(7L)).thenReturn(Optional.empty());
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> servicio.obtenerIncidencia(7L));
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+    }
 }

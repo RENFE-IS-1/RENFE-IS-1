@@ -426,6 +426,18 @@ public class ServicioIncidencias {
     }
 
     /**
+     * Devuelve una incidencia por su id. Lo necesitamos para que el viajero pueda abrir una incidencia
+     * y ver todos sus detalles desde los resultados de una ruta (criterio 3 de US-031).
+     *
+     * @throws ResponseStatusException 404 si no existe
+     */
+    @Transactional(readOnly = true)
+    public Incidencia obtenerIncidencia(Long id) {
+        return repositorio.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Incidencia no encontrada."));
+    }
+
+    /**
      * Un GESTOR cierra una incidencia declarada por viajeros, con su hora de fin. Lo necesitamos
      * porque estas incidencias no se cierran solas: no hay datos automáticos que digan que ha terminado.
      * Si ya estaba cerrada se devuelve tal cual, conservando su hora de fin original.

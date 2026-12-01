@@ -23,6 +23,7 @@ import java.util.Map;
  *
  * - GET /api/incidencias: incidencias activas (y, con ?linea=, las finalizadas recientes). Pública.
  * - GET /api/incidencias/mis-lineas: incidencias de las líneas frecuentes del usuario (con sesión).
+ * - GET /api/incidencias/{id}: detalle de una incidencia. Pública.
  * - POST /api/incidencias: un VIAJERO declara una incidencia.
  * - PUT /api/incidencias/{id}/finalizar: un GESTOR cierra una incidencia declarada.
  * - GET /api/incidencias/tipos: lista cerrada de tipos que se pueden declarar.
@@ -80,6 +81,15 @@ public class IncidenciasController {
                 .toList();
         return new IncidenciasDeMisLineas(lineas,
                 servicioIncidencias.listarIncidenciasDeLineas(lineas, LocalDateTime.now(MADRID)));
+    }
+
+    /**
+     * Detalle de una incidencia (criterio 3 de US-031). Lo necesitamos para que la web abra una
+     * incidencia desde los resultados de una ruta. Es pública, como el listado; 404 si no existe.
+     */
+    @GetMapping("/{id}")
+    public Incidencia detalle(@PathVariable Long id) {
+        return servicioIncidencias.obtenerIncidencia(id);
     }
 
     /** Datos que envía la web al declarar una incidencia. */
