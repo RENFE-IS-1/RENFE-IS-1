@@ -553,6 +553,9 @@
                     <div id="listaMisLineas" class="space-y-3" aria-live="polite"></div>
                 </div>
 
+                <!-- Si los avisos de Renfe no están al día (US-031, criterio 5) -->
+                <div id="avisoDatosIncidencias" class="hidden" role="status" aria-live="polite"></div>
+
                 <div class="card-surface rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
@@ -2456,8 +2459,8 @@
                 }
                 titulo.textContent = `En tus líneas (${datos.lineas.join(', ')})`;
                 if (activas === 0) {
-                    lista.innerHTML = `<p class="text-sm text-slate-600 flex items-center gap-2">
-                        <i class="fa-solid fa-circle-check text-emerald-600"></i>No hay incidencias activas en tus líneas.</p>`
+                    const estado = estadoDatosIncidencias || await cargarEstadoDatosIncidencias();
+                    lista.innerHTML = htmlSinIncidencias('No hay incidencias activas en tus líneas.', estado, ' en tus líneas')
                         + datos.incidencias.map(tarjetaIncidencia).join('');
                     return;
                 }
@@ -2525,6 +2528,7 @@
             rolIncidenciasPintado = sesionUsuario.usuario ? sesionUsuario.usuario.rol : null;
             lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando incidencias…</div>`;
             try {
+                const estado = await cargarEstadoDatosIncidencias();
                 cargarIncidenciasMisLineas();
                 const url = linea ? `/api/incidencias?linea=${encodeURIComponent(linea)}` : '/api/incidencias';
                 const res = await fetch(url);
@@ -2535,19 +2539,59 @@
                     ? `${linea}: ${activas} activa(s) y ${incidencias.length - activas} finalizada(s) en las últimas 24 h.`
                     : `${activas} incidencia(s) activa(s) en la red.`;
                 if (incidencias.length === 0) {
-                    lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-slate-600 flex items-center gap-3">
-                        <i class="fa-solid fa-circle-check text-emerald-600 text-lg"></i>
-                        ${linea ? `No hay incidencias en la ${escaparHtml(linea)} en las últimas 24 horas.` : 'No hay incidencias activas en la red en este momento.'}
-                    </div>`;
+                    lista.innerHTML = `<div class="card-surface rounded-2xl p-6">${htmlSinIncidencias(
+                        linea ? `No hay incidencias en la ${linea} en las últimas 24 horas.` : 'No hay incidencias activas en la red en este momento.',
+                        estado, linea ? ` en la ${linea}` : ' en la red')}</div>`;
                     return;
                 }
                 lista.innerHTML = incidencias.map(tarjetaIncidencia).join('');
             } catch (e) {
-                lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-red-700 flex items-center gap-3">
+                lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-red-700 flex flex-wrap items-center gap-3" role="alert">
                     <i class="fa-solid fa-triangle-exclamation"></i>
-                    No se han podido cargar las incidencias${e.message ? ': ' + escaparHtml(e.message) : '.'}
+                    <span class="flex-1 min-w-0">No se han podido cargar las incidencias${e.message && e.message !== 'Failed to fetch' ? ': ' + escaparHtml(e.message) : '. Comprueba tu conexión.'}</span>
+                    <button type="button" onclick="cargarIncidencias()" class="text-xs bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg font-bold">
+                        <i class="fa-solid fa-rotate mr-1"></i>Reintentar</button>
                 </div>`;
             }
+        }
+
+        // --- Sin incidencias o sin datos actuales (US-031, criterio 5) ---
+
+        // Último estado conocido de los datos de incidencias (lo da /api/incidencias/estado)
+        let estadoDatosIncidencias = null;
+
+        // Pregunta al servidor si los avisos de Renfe están al día y pinta el aviso de la pestaña
+        // Incidencias. Si ni siquiera se puede preguntar, se trata como "sin datos actuales".
+        async function cargarEstadoDatosIncidencias() {
+            try {
+                const res = await fetch('/api/incidencias/estado');
+                if (!res.ok) throw new Error();
+                estadoDatosIncidencias = await res.json();
+            } catch (_) {
+                estadoDatosIncidencias = { datosActuales: false, mensaje: 'No se ha podido comprobar si los datos de incidencias están actualizados.' };
+            }
+            const aviso = document.getElementById('avisoDatosIncidencias');
+            if (aviso) {
+                aviso.className = estadoDatosIncidencias.datosActuales
+                    ? 'text-[11px] text-slate-500 px-1'
+                    : 'rounded-2xl p-4 bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-start gap-2';
+                aviso.innerHTML = estadoDatosIncidencias.datosActuales
+                    ? `<i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i>${escaparHtml(estadoDatosIncidencias.mensaje)}`
+                    : `<i class="fa-solid fa-triangle-exclamation mt-0.5"></i><span><strong>Datos de incidencias no actualizados.</strong> ${escaparHtml(estadoDatosIncidencias.mensaje)}</span>`;
+            }
+            return estadoDatosIncidencias;
+        }
+
+        // Mensaje para cuando no hay incidencias. Si los datos son actuales es una buena noticia (verde);
+        // si no, se dice claramente que no se puede asegurar que no haya incidencias (ámbar).
+        // "donde" completa la frase sin datos, p. ej. " en la C3" o " en tus líneas".
+        function htmlSinIncidencias(texto, estado, donde = '') {
+            if (estado && estado.datosActuales) {
+                return `<p class="text-sm text-slate-600 flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600"></i>${escaparHtml(texto)}</p>`;
+            }
+            return `<p class="text-sm text-amber-900 flex items-start gap-2"><i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
+                <span>No aparece ninguna incidencia${escaparHtml(donde)}, pero <strong>los datos no están actualizados</strong>:
+                puede haber incidencias que no aparecen.</span></p>`;
         }
 
         // Dibuja la tarjeta de una incidencia: línea, origen, estado, descripción, horas y,
@@ -2616,19 +2660,30 @@
         // Busca las incidencias activas que afectan a las líneas de cada ruta mostrada y añade a su
         // tarjeta un aviso con un botón para abrir cada una. Si falla, las rutas se quedan como están.
         async function mostrarIncidenciasEnRutas(rutas) {
-            let activas;
+            let activas = null;
             try {
                 const res = await fetch('/api/incidencias');
-                if (!res.ok) return;
-                activas = await res.json();
-            } catch (_) { return; }
+                if (res.ok) activas = await res.json();
+            } catch (_) { /* se avisa abajo en cada ruta */ }
+            const estado = await cargarEstadoDatosIncidencias();
             if (tiposIncidencia.length === 0) await cargarTiposIncidencia();
             rutas.forEach((r, idx) => {
                 const cont = document.getElementById(`avisos-ruta-${idx}`);
                 if (!cont) return;
+                // Criterio 5: si no se han podido consultar, o no hay ninguna, se dice claramente
+                if (activas === null) {
+                    cont.innerHTML = `<p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i>No se ha podido comprobar si hay incidencias en las líneas de esta ruta.</p>`;
+                    return;
+                }
                 const lineas = new Set((r.tramos || []).map(t => t.linea?.shortName).filter(Boolean));
                 const afectan = activas.filter(i => lineas.has(i.linea));
-                if (afectan.length === 0) return;
+                if (afectan.length === 0) {
+                    cont.innerHTML = `<div class="text-xs ${estado.datosActuales ? '' : 'bg-amber-50 border border-amber-200 rounded-xl px-3 py-2'}">
+                        ${htmlSinIncidencias('Sin incidencias activas en las líneas de esta ruta.', estado, ' en las líneas de esta ruta')
+                            .replace('text-sm', 'text-xs')}</div>`;
+                    return;
+                }
                 cont.innerHTML = `
                     <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5" role="status">
                         <p class="font-bold text-amber-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>

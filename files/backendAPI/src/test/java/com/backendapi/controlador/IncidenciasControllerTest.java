@@ -345,6 +345,18 @@ class IncidenciasControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    // --- US-031 criterio 5: estado de los datos ---
+
+    /** En los tests no se descarga nada de Renfe, así que los datos no son actuales y se explica por qué. */
+    @Test
+    void estado_sinDescargas_indicaQueNoHayDatosActuales() throws Exception {
+        mockMvc.perform(get("/api/incidencias/estado"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datosActuales").value(false))
+                .andExpect(jsonPath("$.ultimaActualizacion").doesNotExist())
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+    }
+
     /** Las rutas fijas (/tipos) siguen funcionando aunque exista /{id}. */
     @Test
     void tipos_sigueFuncionandoConElDetalle() throws Exception {

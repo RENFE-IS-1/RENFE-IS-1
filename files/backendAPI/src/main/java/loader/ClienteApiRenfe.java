@@ -233,6 +233,8 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
                 }
             }
             red.reemplazarIncidencias(incidencias);
+            // US-031 (criterio 5): la web avisa si los avisos llevan tiempo sin actualizarse
+            red.setUltimaDescargaIncidencias(java.time.Instant.now());
             return true;
         } catch (Exception e) {
             System.err.println("Motivo del fallo: " + e.getMessage());

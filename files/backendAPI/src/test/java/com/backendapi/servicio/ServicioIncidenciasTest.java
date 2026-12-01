@@ -814,6 +814,56 @@ class ServicioIncidenciasTest {
         assertEquals(List.of(activa, finalizada), resultado);
     }
 
+    // --- US-031 criterio 5: datos actuales o no ---
+
+    /** Hora de referencia en UTC (23/11/2026 08:00 en Madrid). */
+    private static final java.time.Instant AHORA_INSTANTE = AHORA.atZone(ZoneId.of("Europe/Madrid")).toInstant();
+
+    /** Si nunca se han descargado los avisos, los datos no son actuales y no hay hora. */
+    @Test
+    void estadoDatos_sinNingunaDescarga_noSonActuales() {
+        ServicioIncidencias.EstadoDatosIncidencias estado = servicio.estadoDatos(AHORA_INSTANTE);
+
+        assertFalse(estado.datosActuales());
+        assertNull(estado.ultimaActualizacion());
+        assertTrue(estado.mensaje().contains("Todavía no"));
+    }
+
+    /** Una descarga correcta hace 2 minutos: datos actuales, con su hora de Madrid. */
+    @Test
+    void estadoDatos_descargaReciente_sonActuales() {
+        red.setIncidenciasTiempoRealActivas(true);
+        red.setUltimaDescargaIncidencias(AHORA_INSTANTE.minusSeconds(120));
+
+        ServicioIncidencias.EstadoDatosIncidencias estado = servicio.estadoDatos(AHORA_INSTANTE);
+
+        assertTrue(estado.datosActuales());
+        assertEquals(AHORA.minusMinutes(2), estado.ultimaActualizacion());
+        assertEquals(2L, estado.minutosDesdeActualizacion());
+        assertTrue(estado.mensaje().contains("07:58"));
+    }
+
+    /** La última descarga correcta fue hace 30 minutos: ya no son actuales. */
+    @Test
+    void estadoDatos_descargaAntigua_noSonActuales() {
+        red.setIncidenciasTiempoRealActivas(true);
+        red.setUltimaDescargaIncidencias(AHORA_INSTANTE.minusSeconds(30 * 60));
+
+        ServicioIncidencias.EstadoDatosIncidencias estado = servicio.estadoDatos(AHORA_INSTANTE);
+
+        assertFalse(estado.datosActuales());
+        assertTrue(estado.mensaje().contains("hace 30 min"));
+    }
+
+    /** La última descarga fue reciente pero el último intento ha fallado: no son actuales. */
+    @Test
+    void estadoDatos_ultimoIntentoFallido_noSonActuales() {
+        red.setIncidenciasTiempoRealActivas(false);
+        red.setUltimaDescargaIncidencias(AHORA_INSTANTE.minusSeconds(60));
+
+        assertFalse(servicio.estadoDatos(AHORA_INSTANTE).datosActuales());
+    }
+
     // --- US-031 criterio 3: detalle de una incidencia ---
 
     /** Devuelve la incidencia pedida. */

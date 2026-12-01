@@ -2,6 +2,7 @@ package loader;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -154,9 +155,13 @@ class ClienteApiRenfeTest {
         RedTransporte red = new RedTransporte();
 
         assertTrue(fixture.cliente.actualizarIncidencias(red));
+        java.time.Instant primeraDescarga = red.getUltimaDescargaIncidencias();
+        assertNotNull(primeraDescarga);
         assertFalse(fixture.cliente.actualizarIncidencias(red));
 
         assertEquals(2, red.getAvisosOficiales().size());
+        // Una descarga fallida no cambia la hora de la última descarga correcta (US-031, criterio 5)
+        assertEquals(primeraDescarga, red.getUltimaDescargaIncidencias());
         fixture.servidor.verify();
     }
 

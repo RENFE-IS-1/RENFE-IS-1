@@ -127,6 +127,15 @@ public class RedTransporte {
     public boolean isIncidenciasTiempoRealActivas() { return incidenciasTiempoRealActivas; }
     public void setIncidenciasTiempoRealActivas(boolean activas) { this.incidenciasTiempoRealActivas = activas; }
 
+    // Momento de la última descarga correcta de los avisos de Renfe; null si todavía no ha habido ninguna
+    private volatile Instant ultimaDescargaIncidencias;
+
+    /** Devuelve cuándo se descargaron bien los avisos por última vez; lo usa US-031 para saber si los datos son actuales. */
+    public Instant getUltimaDescargaIncidencias() { return ultimaDescargaIncidencias; }
+
+    /** Anota el momento de una descarga correcta de los avisos; lo llama ClienteApiRenfe. */
+    public void setUltimaDescargaIncidencias(Instant momento) { this.ultimaDescargaIncidencias = momento; }
+
     /** Sustituye todos los retrasos (por trip_id, uno por parada) por los de la última descarga. */
     public void reemplazarRetrasos(Map<String, List<RetrasoParada>> retrasos) {
         Map<String, List<RetrasoParada>> copia = new HashMap<>();

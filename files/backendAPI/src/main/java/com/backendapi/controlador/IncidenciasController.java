@@ -24,6 +24,7 @@ import java.util.Map;
  * - GET /api/incidencias: incidencias activas (y, con ?linea=, las finalizadas recientes). Pública.
  * - GET /api/incidencias/mis-lineas: incidencias de las líneas frecuentes del usuario (con sesión).
  * - GET /api/incidencias/{id}: detalle de una incidencia. Pública.
+ * - GET /api/incidencias/estado: si los datos de incidencias son actuales. Pública.
  * - POST /api/incidencias: un VIAJERO declara una incidencia.
  * - PUT /api/incidencias/{id}/finalizar: un GESTOR cierra una incidencia declarada.
  * - GET /api/incidencias/tipos: lista cerrada de tipos que se pueden declarar.
@@ -81,6 +82,16 @@ public class IncidenciasController {
                 .toList();
         return new IncidenciasDeMisLineas(lineas,
                 servicioIncidencias.listarIncidenciasDeLineas(lineas, LocalDateTime.now(MADRID)));
+    }
+
+    /**
+     * Estado de los datos de incidencias (criterio 5 de US-031): si los avisos de Renfe están al día y
+     * cuándo se actualizaron. Lo necesitamos para que la web no diga "no hay incidencias" cuando en
+     * realidad no tiene datos actuales. Es pública.
+     */
+    @GetMapping("/estado")
+    public ServicioIncidencias.EstadoDatosIncidencias estado() {
+        return servicioIncidencias.estadoDatos(java.time.Instant.now());
     }
 
     /**

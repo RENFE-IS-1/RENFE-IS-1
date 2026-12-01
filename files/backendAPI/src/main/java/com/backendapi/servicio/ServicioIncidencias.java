@@ -425,6 +425,44 @@ public class ServicioIncidencias {
         return grupo;
     }
 
+    /** Minutos sin una descarga correcta de los avisos de Renfe a partir de los cuales los datos dejan de ser actuales. */
+    static final int MINUTOS_DATOS_ACTUALES = 10;
+
+    /**
+     * Estado de los datos de incidencias que ve el viajero.
+     *
+     * @param datosActuales        si los avisos de Renfe se han descargado bien hace menos de MINUTOS_DATOS_ACTUALES
+     * @param ultimaActualizacion  hora de Madrid de la última descarga correcta, o null si no ha habido ninguna
+     * @param minutosDesdeActualizacion minutos desde esa descarga, o null si no ha habido ninguna
+     * @param mensaje              explicación lista para enseñar en la web
+     */
+    public record EstadoDatosIncidencias(boolean datosActuales, LocalDateTime ultimaActualizacion,
+                                         Long minutosDesdeActualizacion, String mensaje) {}
+
+    /**
+     * Dice si los datos de incidencias son actuales. Lo necesitamos para el criterio 5 de US-031: si
+     * no hay datos actuales, una lista vacía no significa que no haya incidencias, y la web debe
+     * decirlo claramente en vez de mostrar "no hay incidencias".
+     * Se consideran actuales si la última descarga de avisos funcionó y fue hace menos de
+     * MINUTOS_DATOS_ACTUALES minutos (se descargan cada minuto).
+     */
+    public EstadoDatosIncidencias estadoDatos(java.time.Instant ahora) {
+        java.time.Instant ultima = red.getUltimaDescargaIncidencias();
+        if (ultima == null) {
+            return new EstadoDatosIncidencias(false, null, null,
+                    "Todavía no se han recibido los avisos de Renfe: puede haber incidencias que no aparecen.");
+        }
+        long minutos = Math.max(0, java.time.Duration.between(ultima, ahora).toMinutes());
+        LocalDateTime hora = LocalDateTime.ofInstant(ultima, MADRID);
+        String horaTexto = hora.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+        boolean actuales = red.isIncidenciasTiempoRealActivas() && minutos < MINUTOS_DATOS_ACTUALES;
+        String mensaje = actuales
+                ? "Avisos de Renfe actualizados a las " + horaTexto + "."
+                : "Los avisos de Renfe no se actualizan desde las " + horaTexto + " (hace " + minutos
+                  + " min): puede haber incidencias que no aparecen.";
+        return new EstadoDatosIncidencias(actuales, hora, minutos, mensaje);
+    }
+
     /**
      * Devuelve una incidencia por su id. Lo necesitamos para que el viajero pueda abrir una incidencia
      * y ver todos sus detalles desde los resultados de una ruta (criterio 3 de US-031).
