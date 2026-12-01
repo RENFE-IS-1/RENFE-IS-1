@@ -328,4 +328,23 @@ class IncidenciaRepositoryTest {
 
         assertEquals(1, repositorio.buscarActivasYRecientesDeLinea("C3", desde).size());
     }
+
+    /**
+     * Con varias líneas (las frecuentes de un viajero, US-031) devuelve las activas y las finalizadas
+     * recientes de todas ellas, y ninguna de otras líneas ni las finalizadas hace más tiempo.
+     */
+    @Test
+    void buscarActivasYRecientesDeLineas_soloDeEsasLineasYRecientes() {
+        LocalDateTime desde = BASE.minusHours(24);
+        Incidencia activaC3 = guardar("C3", OrigenIncidencia.DETECCION_PROPIA, null, BASE);
+        Incidencia cerradaC4 = guardarFinalizada("C4", OrigenIncidencia.AVISO_OFICIAL, "A1",
+                BASE.minusHours(5), BASE.minusHours(2));
+        guardarFinalizada("C3", OrigenIncidencia.AVISO_OFICIAL, "A2", BASE.minusHours(30), BASE.minusHours(25));
+        guardar("C5", OrigenIncidencia.DETECCION_PROPIA, null, BASE);
+
+        List<Incidencia> resultado = repositorio.buscarActivasYRecientesDeLineas(List.of("C3", "C4"), desde);
+
+        assertEquals(List.of(activaC3.getId(), cerradaC4.getId()),
+                resultado.stream().map(Incidencia::getId).toList());
+    }
 }

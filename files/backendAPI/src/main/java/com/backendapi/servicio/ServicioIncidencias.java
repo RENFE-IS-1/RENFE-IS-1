@@ -22,6 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -272,6 +275,24 @@ public class ServicioIncidencias {
         }
         return repositorio.buscarActivasYRecientesDeLinea(normalizarLineaExistente(linea),
                 ahora.minusHours(HORAS_FINALIZADAS_RECIENTES));
+    }
+
+    /**
+     * Devuelve las incidencias de las líneas frecuentes de un viajero: primero las activas y después
+     * las finalizadas en las últimas HORAS_FINALIZADAS_RECIENTES horas, cada grupo de la más reciente
+     * a la más antigua. Lo necesitamos para el criterio 1 de US-031 (incidencias relevantes para las
+     * líneas del usuario); las finalizadas se incluyen para poder distinguirlas (criterio 4).
+     * Sin líneas devuelve una lista vacía.
+     */
+    @Transactional(readOnly = true)
+    public List<Incidencia> listarIncidenciasDeLineas(Collection<String> lineas, LocalDateTime ahora) {
+        if (lineas == null || lineas.isEmpty()) return List.of();
+        List<Incidencia> encontradas = repositorio.buscarActivasYRecientesDeLineas(lineas,
+                ahora.minusHours(HORAS_FINALIZADAS_RECIENTES));
+        List<Incidencia> ordenadas = new ArrayList<>(encontradas);
+        // sort es estable: dentro de cada grupo se mantiene el orden por inicio de la consulta
+        ordenadas.sort(Comparator.comparing((Incidencia i) -> !i.isActiva()));
+        return ordenadas;
     }
 
     /**

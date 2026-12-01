@@ -70,6 +70,14 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long> {
     List<Incidencia> buscarActivasYRecientesDeLinea(@Param("linea") String linea, @Param("desde") LocalDateTime desde);
 
     /**
+     * Igual que buscarActivasYRecientesDeLinea pero para varias líneas a la vez. Lo necesitamos para
+     * mostrar al viajero las incidencias de todas sus líneas frecuentes con una sola consulta (US-031).
+     */
+    @Query("SELECT i FROM Incidencia i WHERE i.linea IN :lineas AND (i.fin IS NULL OR i.fin >= :desde) ORDER BY i.inicio DESC")
+    List<Incidencia> buscarActivasYRecientesDeLineas(@Param("lineas") java.util.Collection<String> lineas,
+                                                     @Param("desde") LocalDateTime desde);
+
+    /**
      * Devuelve las incidencias que estuvieron activas en algún momento del periodo [desde, hasta):
      * empezaron antes de "hasta" y no habían terminado antes de "desde" (o siguen activas), de la más
      * antigua a la más reciente. Lo necesitamos para el análisis de impacto de incidencias (US-030),

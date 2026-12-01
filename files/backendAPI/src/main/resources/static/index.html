@@ -207,6 +207,9 @@
                     </button>
                     <button type="button" aria-controls="sec-incidencias" aria-pressed="false" onclick="cambiarPestana('incidencias')" id="tab-incidencias" class="tab-btn px-3.5 py-2 rounded-lg">
                         <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Incidencias
+                        <!-- Incidencias activas en las líneas frecuentes del usuario (US-031) -->
+                        <span id="badgeIncidenciasMisLineas" class="hidden ml-1 min-w-[18px] px-1 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold"
+                              title="Incidencias activas en tus líneas"></span>
                     </button>
                     <!-- Solo se muestra a los usuarios con rol ANALISTA (US-008, US-030) -->
                     <button type="button" aria-controls="sec-analisis" aria-pressed="false" onclick="cambiarPestana('analisis')" id="tab-analisis" class="tab-btn hidden px-3.5 py-2 rounded-lg">
@@ -536,6 +539,20 @@
 
             <!-- Lista de incidencias -->
             <section class="lg:col-span-8 space-y-5">
+                <!-- Incidencias de las líneas frecuentes del usuario (US-031, criterio 1) -->
+                <div id="bloqueMisLineas" class="hidden card-surface rounded-2xl p-5 border-2 border-amber-200">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-user-check text-amber-500"></i>
+                            <span id="tituloMisLineas">En tus líneas</span>
+                        </h2>
+                        <button type="button" onclick="abrirModalUsuario()" class="text-xs text-[#E2001A] font-bold hover:underline">
+                            <i class="fa-solid fa-pen mr-1"></i>Cambiar mis líneas
+                        </button>
+                    </div>
+                    <div id="listaMisLineas" class="space-y-3" aria-live="polite"></div>
+                </div>
+
                 <div class="card-surface rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
@@ -902,6 +919,7 @@
                 if (resLin.ok) sesionUsuario.lineas = await resLin.json();
             } catch (_) { /* sin conexión */ }
             actualizarBotonHeaderUsuario();
+            cargarIncidenciasMisLineas();
         }
 
         function limpiarSesionLocal() {
@@ -910,6 +928,7 @@
             localStorage.removeItem('renfe_token');
             localStorage.removeItem('renfe_usuario');
             actualizarBotonHeaderUsuario();
+            cargarIncidenciasMisLineas();
         }
 
         function abrirModalUsuario(invitacion = false) {
@@ -1201,6 +1220,7 @@
                 sesionUsuario.lineas = await res.json();
                 renderizarLineasFrecuentes();
                 mostrarMensajeLineas(lineas.length ? 'Líneas frecuentes guardadas.' : 'Has quitado todas tus líneas frecuentes.', true);
+                cargarIncidenciasMisLineas();
             } catch (_) {
                 mostrarMensajeLineas('No se ha podido conectar con el servidor.', false);
             }
@@ -2372,6 +2392,55 @@
             actualizarPanelIncidenciasSegunSesion();
         }
 
+        // Carga las incidencias de las líneas frecuentes del usuario (US-031, criterio 1): las pinta
+        // en el bloque "En tus líneas" y pone en el menú cuántas hay activas. Sin sesión lo esconde todo.
+        async function cargarIncidenciasMisLineas() {
+            const bloque = document.getElementById('bloqueMisLineas');
+            const badge = document.getElementById('badgeIncidenciasMisLineas');
+            if (!sesionUsuario.token) {
+                bloque.classList.add('hidden');
+                badge.classList.add('hidden');
+                return;
+            }
+            const lista = document.getElementById('listaMisLineas');
+            const titulo = document.getElementById('tituloMisLineas');
+            bloque.classList.remove('hidden');
+            try {
+                const res = await fetch('/api/incidencias/mis-lineas', { headers: headersAuth() });
+                if (res.status === 401) {
+                    bloque.classList.add('hidden');
+                    badge.classList.add('hidden');
+                    return;
+                }
+                if (!res.ok) throw new Error(await leerMensajeErrorIncidencias(res));
+                const datos = await res.json();
+                const activas = datos.incidencias.filter(i => i.activa).length;
+                badge.textContent = activas;
+                badge.classList.toggle('hidden', activas === 0);
+
+                if (datos.lineas.length === 0) {
+                    titulo.textContent = 'En tus líneas';
+                    lista.innerHTML = `<div class="text-sm text-slate-600 flex flex-wrap items-center gap-3">
+                        <i class="fa-solid fa-circle-info text-slate-400"></i>
+                        <span class="flex-1 min-w-0">Elige tus líneas frecuentes para ver aquí solo las incidencias que te afectan.</span>
+                        <button type="button" onclick="abrirModalUsuario()" class="text-xs bg-[#E2001A] hover:bg-[#B80015] text-white px-3 py-1.5 rounded-lg font-bold">Elegir líneas</button>
+                    </div>`;
+                    return;
+                }
+                titulo.textContent = `En tus líneas (${datos.lineas.join(', ')})`;
+                if (activas === 0) {
+                    lista.innerHTML = `<p class="text-sm text-slate-600 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-check text-emerald-600"></i>No hay incidencias activas en tus líneas.</p>`
+                        + datos.incidencias.map(tarjetaIncidencia).join('');
+                    return;
+                }
+                lista.innerHTML = datos.incidencias.map(tarjetaIncidencia).join('');
+            } catch (e) {
+                lista.innerHTML = `<p class="text-sm text-red-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
+                    No se han podido cargar las incidencias de tus líneas${e.message ? ': ' + escaparHtml(e.message) : '.'}</p>`;
+            }
+        }
+
         // Rellena el filtro de la lista y el desplegable del formulario con las líneas.
         function rellenarSelectoresLineasIncidencias() {
             const opciones = LINEAS_INCIDENCIAS.map(l => `<option value="${l}">${l}</option>`).join('');
@@ -2429,6 +2498,7 @@
             rolIncidenciasPintado = sesionUsuario.usuario ? sesionUsuario.usuario.rol : null;
             lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando incidencias…</div>`;
             try {
+                cargarIncidenciasMisLineas();
                 const url = linea ? `/api/incidencias?linea=${encodeURIComponent(linea)}` : '/api/incidencias';
                 const res = await fetch(url);
                 if (!res.ok) throw new Error(await leerMensajeErrorIncidencias(res));

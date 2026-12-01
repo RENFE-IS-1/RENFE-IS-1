@@ -16,7 +16,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.backendapi.modelo.Incidencia;
+import com.backendapi.modelo.OrigenIncidencia;
+import com.backendapi.repositorio.IncidenciaRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.time.LocalDateTime;
 
 /**
  * Tests de integración de IncidenciasController: peticiones HTTP reales contra la aplicación completa.
@@ -36,6 +41,9 @@ class IncidenciasControllerTest {
 
     @Autowired
     private WebApplicationContext context;
+
+    @Autowired
+    private IncidenciaRepository incidencias;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -246,5 +254,67 @@ class IncidenciasControllerTest {
                 .andExpect(jsonPath("$[0].usuario").doesNotExist())
                 .andExpect(jsonPath("$[0].email").doesNotExist())
                 .andExpect(jsonPath("$[0].declaraciones").doesNotExist());
+    }
+
+    // --- US-031 criterio 1: incidencias de las líneas frecuentes del usuario ---
+
+    /** Sin sesión no se pueden pedir las incidencias de "mis líneas". */
+    @Test
+    void misLineas_sinSesion_responde401() throws Exception {
+        mockMvc.perform(get("/api/incidencias/mis-lineas"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /** Un viajero sin líneas frecuentes recibe las dos listas vacías, para que la web le invite a elegirlas. */
+    @Test
+    void misLineas_sinLineasFrecuentes_devuelveListasVacias() throws Exception {
+        mockMvc.perform(get("/api/incidencias/mis-lineas").header("Authorization", sesionDeViajeroNuevo()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lineas.length()").value(0))
+                .andExpect(jsonPath("$.incidencias.length()").value(0));
+    }
+
+    /**
+     * Con la C1 como línea frecuente solo salen incidencias de la C1: la activa primero, después la
+     * finalizada hace una hora, y no la que terminó hace días ni la activa de la C5.
+     */
+    @Test
+    void misLineas_devuelveSoloLasDeSusLineasConLasActivasPrimero() throws Exception {
+        LocalDateTime ahora = LocalDateTime.now(java.time.ZoneId.of("Europe/Madrid"));
+        Incidencia activaC1 = incidencias.save(new Incidencia("C1", "AVISO_OFICIAL", "Obras en Atocha",
+                OrigenIncidencia.AVISO_OFICIAL, "aviso-c1-" + System.nanoTime(), ahora.minusHours(2)));
+        Incidencia recienteC1 = new Incidencia("C1", "RETRASO", "Retrasos", OrigenIncidencia.DETECCION_PROPIA, null, ahora.minusHours(3));
+        recienteC1.finalizar(ahora.minusHours(1));
+        recienteC1 = incidencias.save(recienteC1);
+        Incidencia antiguaC1 = new Incidencia("C1", "RETRASO", "Retrasos", OrigenIncidencia.DETECCION_PROPIA, null, ahora.minusDays(4));
+        antiguaC1.finalizar(ahora.minusDays(3));
+        antiguaC1 = incidencias.save(antiguaC1);
+        Incidencia activaC5 = incidencias.save(new Incidencia("C5", "RETRASO", "Retrasos",
+                OrigenIncidencia.DETECCION_PROPIA, null, ahora.minusHours(1)));
+
+        String viajero = sesionDeViajeroNuevo();
+        mockMvc.perform(put("/api/usuarios/lineas")
+                        .header("Authorization", viajero)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lineas\": [\"C1\"]}"))
+                .andExpect(status().isOk());
+
+        MvcResult res = mockMvc.perform(get("/api/incidencias/mis-lineas").header("Authorization", viajero))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lineas[0]").value("C1"))
+                .andReturn();
+
+        com.fasterxml.jackson.databind.JsonNode lista = objectMapper.readTree(res.getResponse().getContentAsString()).get("incidencias");
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        lista.forEach(i -> {
+            org.junit.jupiter.api.Assertions.assertEquals("C1", i.get("linea").asText());
+            ids.add(i.get("id").asLong());
+        });
+        org.junit.jupiter.api.Assertions.assertTrue(ids.contains(activaC1.getId()));
+        org.junit.jupiter.api.Assertions.assertTrue(ids.contains(recienteC1.getId()));
+        org.junit.jupiter.api.Assertions.assertFalse(ids.contains(antiguaC1.getId()));
+        org.junit.jupiter.api.Assertions.assertFalse(ids.contains(activaC5.getId()));
+        org.junit.jupiter.api.Assertions.assertTrue(lista.get(0).get("activa").asBoolean());
+        org.junit.jupiter.api.Assertions.assertFalse(lista.get(lista.size() - 1).get("activa").asBoolean());
     }
 }

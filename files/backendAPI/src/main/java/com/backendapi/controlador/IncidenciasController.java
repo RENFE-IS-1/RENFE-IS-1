@@ -1,8 +1,10 @@
 package com.backendapi.controlador;
 
 import com.backendapi.modelo.Incidencia;
+import com.backendapi.modelo.LineaFrecuente;
 import com.backendapi.modelo.TipoIncidenciaUsuario;
 import com.backendapi.modelo.Usuario;
+import com.backendapi.repositorio.LineaFrecuenteRepository;
 import com.backendapi.servicio.ServicioIncidencias;
 import com.backendapi.servicio.ServicioUsuarios;
 
@@ -20,6 +22,7 @@ import java.util.Map;
  * API de incidencias.
  *
  * - GET /api/incidencias: incidencias activas (y, con ?linea=, las finalizadas recientes). Pública.
+ * - GET /api/incidencias/mis-lineas: incidencias de las líneas frecuentes del usuario (con sesión).
  * - POST /api/incidencias: un VIAJERO declara una incidencia.
  * - PUT /api/incidencias/{id}/finalizar: un GESTOR cierra una incidencia declarada.
  * - GET /api/incidencias/tipos: lista cerrada de tipos que se pueden declarar.
@@ -33,11 +36,17 @@ public class IncidenciasController {
 
     private final ServicioUsuarios servicioUsuarios;
     private final ServicioIncidencias servicioIncidencias;
+    private final LineaFrecuenteRepository lineaFrecuenteRepo;
 
-    /** Recibe el servicio de usuarios (para la sesión) y el de incidencias (Spring los inyecta). */
-    public IncidenciasController(ServicioUsuarios servicioUsuarios, ServicioIncidencias servicioIncidencias) {
+    /**
+     * Recibe el servicio de usuarios (para la sesión), el de incidencias y las líneas frecuentes de
+     * los usuarios (US-016), que se usan en /mis-lineas (Spring los inyecta).
+     */
+    public IncidenciasController(ServicioUsuarios servicioUsuarios, ServicioIncidencias servicioIncidencias,
+                                 LineaFrecuenteRepository lineaFrecuenteRepo) {
         this.servicioUsuarios = servicioUsuarios;
         this.servicioIncidencias = servicioIncidencias;
+        this.lineaFrecuenteRepo = lineaFrecuenteRepo;
     }
 
     /**
@@ -52,6 +61,25 @@ public class IncidenciasController {
     @GetMapping
     public List<Incidencia> listar(@RequestParam(value = "linea", required = false) String linea) {
         return servicioIncidencias.listarIncidencias(linea, LocalDateTime.now(MADRID));
+    }
+
+    /** Respuesta de /mis-lineas: las líneas frecuentes del usuario y sus incidencias. */
+    public record IncidenciasDeMisLineas(List<String> lineas, List<Incidencia> incidencias) {}
+
+    /**
+     * Incidencias de las líneas frecuentes del usuario (criterio 1 de US-031): las activas primero y
+     * después las finalizadas en las últimas 24 horas. Lo necesitamos para que la web le muestre solo
+     * lo que le afecta. Requiere sesión (401 sin ella); sin líneas devuelve las dos listas vacías.
+     */
+    @GetMapping("/mis-lineas")
+    public IncidenciasDeMisLineas misLineas(@RequestHeader(value = "Authorization", required = false) String auth) {
+        Usuario usuario = servicioUsuarios.obtenerUsuarioPorToken(auth);
+        List<String> lineas = lineaFrecuenteRepo.findByUsuarioId(usuario.getId()).stream()
+                .map(LineaFrecuente::getLinea)
+                .sorted(LineasFrecuentesController::compararLineas)
+                .toList();
+        return new IncidenciasDeMisLineas(lineas,
+                servicioIncidencias.listarIncidenciasDeLineas(lineas, LocalDateTime.now(MADRID)));
     }
 
     /** Datos que envía la web al declarar una incidencia. */

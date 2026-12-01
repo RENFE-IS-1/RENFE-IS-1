@@ -790,4 +790,27 @@ class ServicioIncidenciasTest {
 
         verify(repositorio, never()).save(any());
     }
+
+    // --- US-031 criterio 1: incidencias de las líneas frecuentes ---
+
+    /** Sin líneas frecuentes no se consulta la base de datos y se devuelve una lista vacía. */
+    @Test
+    void listarIncidenciasDeLineas_sinLineas_listaVaciaSinConsultar() {
+        assertTrue(servicio.listarIncidenciasDeLineas(List.of(), AHORA).isEmpty());
+        verifyNoInteractions(repositorio);
+    }
+
+    /** Las activas van antes que las finalizadas, y se pide al repositorio desde hace 24 horas. */
+    @Test
+    void listarIncidenciasDeLineas_activasPrimero() {
+        Incidencia finalizada = new Incidencia("C3", "RETRASO", "Retrasos", OrigenIncidencia.DETECCION_PROPIA, null, AHORA.minusHours(2));
+        finalizada.finalizar(AHORA.minusHours(1));
+        Incidencia activa = new Incidencia("C4", "AVISO_OFICIAL", "Obras", OrigenIncidencia.AVISO_OFICIAL, "A1", AHORA.minusHours(5));
+        when(repositorio.buscarActivasYRecientesDeLineas(List.of("C3", "C4"), AHORA.minusHours(24)))
+                .thenReturn(List.of(finalizada, activa));
+
+        List<Incidencia> resultado = servicio.listarIncidenciasDeLineas(List.of("C3", "C4"), AHORA);
+
+        assertEquals(List.of(activa, finalizada), resultado);
+    }
 }
