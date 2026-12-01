@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backendAPI-prueba-analisis",
+      "runtimeExecutable": "C:\\Users\\pedro\\RENFE-IS-1\\files\\backendAPI\\mvnw.cmd",
+      "runtimeArgs": ["-f", "C:\\Users\\pedro\\RENFE-IS-1\\files\\backendAPI\\pom.xml", "spring-boot:run", "-Dspring-boot.run.workingDirectory=C:\\Users\\pedro\\RENFE-IS-1\\files\\backendAPI", "-Dspring-boot.run.arguments=--server.port=8098 --renfe.api.activo=false --renfe.gtfs.directorio=data/gtfs_descargado --spring.datasource.url=jdbc:h2:mem:prueba_analisis;DB_CLOSE_DELAY=-1"],
+      "port": 8098
+    },
+    {
+      "name": "backendAPI-prueba-incidencias",
+      "runtimeExecutable": "C:\\Users\\pedro\\RENFE-IS-1\\files\\backendAPI\\mvnw.cmd",
+      "runtimeArgs": ["-f", "C:\\Users\\pedro\\RENFE-IS-1\\files\\backendAPI\\pom.xml", "spring-boot:run", "-Dspring-boot.run.workingDirectory=C:\\Users\\pedro\\RENFE-IS-1\\files\\backendAPI", "-Dspring-boot.run.arguments=--server.port=8097 --renfe.api.activo=false --renfe.gtfs.directorio=data/gtfs_descargado --spring.datasource.url=jdbc:h2:mem:prueba_incidencias;DB_CLOSE_DELAY=-1"],
+      "port": 8097
+    }
+  ]
+}
