@@ -426,6 +426,20 @@ public class ServicioBuscadorRutas {
         }
 
         Ruta ruta = new Ruta();
+        // US-034: estaciones por las que pasa el viaje, para el precio por zonas (un solo billete)
+        java.util.Set<String> estacionesEnZonas = new java.util.LinkedHashSet<>();
+        boolean usaZonaVerde = false;
+        for (Paso paso : pasos) {
+            if (paso.recorrido() < 0) continue; // a pie: no cambia las zonas
+            Recorrido r = recorridos.get(paso.recorrido());
+            if (TarifasCercanias.LINEA_ZONA_VERDE.equalsIgnoreCase(r.linea.getShortName())) {
+                usaZonaVerde = true;
+            } else {
+                estacionesEnZonas.addAll(estacionesEntre(r, paso.desde(), paso.hasta()));
+            }
+        }
+        TarifasCercanias.Tarifa tarifa = TarifasCercanias.porDefecto().calcular(estacionesEnZonas, usaZonaVerde);
+        if (tarifa != null) ruta.setTarifa(tarifa.precio(), tarifa.zonas(), tarifa.zonaVerde());
         for (int i = 0; i < n; i++) {
             Paso p = pasos.get(i);
             Estacion desde = red.getEstacion(p.desde());
@@ -440,9 +454,8 @@ public class ServicioBuscadorRutas {
                 p = pasos.get(i);
                 hasta = red.getEstacion(p.hasta());
             }
-            double precio = 0;
-            if (p.recorrido() >= 0) precio = calcularPrecio(desde.distanciaEnKm(hasta.getLatitud(), hasta.getLongitud()));
-            ruta.agregarTramo(new Tramo(desde, hasta, linea, sal, elegidos[i].llegada(), precio));
+            // El precio es de la ruta entera (un billete por zonas), no de cada tramo: ver arriba
+            ruta.agregarTramo(new Tramo(desde, hasta, linea, sal, elegidos[i].llegada(), 0));
         }
         return new RutaProgramada(ruta, llegadaFinal, tramos, clave);
     }
@@ -776,7 +789,17 @@ public class ServicioBuscadorRutas {
         }
     }
 
-    private double calcularPrecio(double distancia) {
-        return Math.max(1.70, Math.min(1.70 + (distancia * 0.05), 5.50));
+    /**
+     * Estaciones de un recorrido desde {@code desde} hasta {@code hasta}, ambas incluidas. Lo
+     * necesitamos para contar las zonas intermedias: un tren de Parla a Alcobendas pasa por Sol
+     * (zona 0) aunque las dos estaciones extremas estén en zonas B.
+     */
+    private static List<String> estacionesEntre(Recorrido r, String desde, String hasta) {
+        int i = -1;
+        for (int k = 0; k < r.estaciones.length; k++) {
+            if (i < 0 && r.estaciones[k].equals(desde)) i = k;
+            if (i >= 0 && r.estaciones[k].equals(hasta)) return Arrays.asList(r.estaciones).subList(i, k + 1);
+        }
+        return List.of(desde, hasta); // no debería pasar: al menos los extremos
     }
 }

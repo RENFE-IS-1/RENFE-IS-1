@@ -9,6 +9,12 @@ import java.util.List;
 public class Ruta {
     private List<Tramo> tramos;
 
+    // US-034: precio del billete sencillo por zonas para todo el viaje. null si no se conoce la
+    // zona de alguna estación (entonces no se muestra precio en vez de inventarlo).
+    private Double precio;
+    private int zonas;
+    private boolean zonaVerde;
+
     public Ruta() {
         this.tramos = new ArrayList<>();
     }
@@ -19,8 +25,28 @@ public class Ruta {
 
     public List<Tramo> getTramos() { return tramos; }
 
+    /**
+     * Precio del billete para toda la ruta. Es uno solo aunque haya transbordos, porque Renfe cobra
+     * por zonas y no por tramos. Devuelve 0 si no se conoce (ver {@link #isPrecioDisponible()}).
+     */
     public double getPrecioTotal() {
-        return tramos.stream().mapToDouble(Tramo::getPrecio).sum();
+        return precio == null ? 0 : precio;
+    }
+
+    /** Si se ha podido calcular el precio (todas las estaciones tienen zona conocida). */
+    public boolean isPrecioDisponible() { return precio != null; }
+
+    /** Número de zonas tarifarias distintas por las que pasa el viaje (sin contar la Zona Verde). */
+    public int getZonas() { return zonas; }
+
+    /** Si el viaje usa la C9, que tiene billete propio de Zona Verde. */
+    public boolean isZonaVerde() { return zonaVerde; }
+
+    /** Guarda el precio calculado por zonas; lo usa el buscador de rutas. */
+    public void setTarifa(double precio, int zonas, boolean zonaVerde) {
+        this.precio = precio;
+        this.zonas = zonas;
+        this.zonaVerde = zonaVerde;
     }
 
     /** Fecha y hora de salida del primer tramo (null si los tramos no llevan fecha). */

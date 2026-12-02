@@ -225,4 +225,49 @@ class ServicioBuscadorRutasTest {
         if (regla != null) red.addTransbordo(regla);
         return red;
     }
+
+    /**
+     * US-034: el precio es un único billete por zonas para toda la ruta, aunque haya transbordo, y
+     * cuenta las estaciones intermedias. Parla (B2) → Sol (0) en un tren y Sol → Alcobendas (B1) en
+     * otro: zonas 0, A, B1 y B2 = 4 zonas = 2,60 €, no la suma de dos billetes.
+     */
+    @Test
+    void precioDeUnaRutaConTransbordo_unSoloBilletePorZonas() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("37012", "Parla", 40.23, -3.77));
+        red.addEstacion(new Estacion("37002", "Getafe-Centro", 40.31, -3.73));
+        red.addEstacion(new Estacion("18101", "Sol", 40.42, -3.70));
+        red.addEstacion(new Estacion("19003", "Alcobendas-San Sebastián de los Reyes", 40.54, -3.64));
+        red.addLinea(new Linea("10T0012C4", "C4", "Parla - Chamartín", "000000"));
+        red.addLinea(new Linea("10T0013C4a", "C4a", "Chamartín - Alcobendas", "000000"));
+        red.addViaje(new Viaje("T1", "10T0012C4", "SVC"));
+        red.addViaje(new Viaje("T2", "10T0013C4a", "SVC"));
+        LocalDate lunes = LocalDate.of(2026, 10, 26);
+        boolean[] dias = new boolean[7];
+        dias[0] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, lunes, lunes));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "37012", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 12 * 60, 8 * 3600 + 12 * 60, "37002", 2));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 30 * 60, 8 * 3600 + 30 * 60, "18101", 3));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 40 * 60, 8 * 3600 + 40 * 60, "18101", 1));
+        red.addParadaHorario(new ParadaHorario("T2", 9 * 3600, 9 * 3600, "19003", 2));
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("37012"), red.getEstacion("19003"),
+                LocalDateTime.of(2026, 10, 26, 7, 0));
+
+        assertEquals(1, rutas.size());
+        assertTrue(rutas.get(0).isPrecioDisponible());
+        assertEquals(4, rutas.get(0).getZonas());
+        assertEquals(2.60, rutas.get(0).getPrecioTotal(), 1e-9);
+    }
+
+    /** Con estaciones que no están en la tabla de zonas no se inventa un precio. */
+    @Test
+    void sinZonasConocidas_laRutaNoTienePrecio() {
+        RedTransporte red = crearRedDirecta();
+        var rutas = new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 7, 0));
+        assertEquals(1, rutas.size());
+        assertTrue(!rutas.get(0).isPrecioDisponible());
+    }
 }

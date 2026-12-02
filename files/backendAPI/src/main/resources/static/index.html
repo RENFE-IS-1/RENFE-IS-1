@@ -1652,7 +1652,10 @@
                 rutas.forEach((r, idx) => {
                     const esMejor = idx === 0;
                     const duracion = r.tiempoTotalMinutos || 0;
-                    const precio = r.precioTotal ? r.precioTotal.toFixed(2) : '0.00';
+                    // US-034: billete sencillo por zonas para todo el viaje (no se suma por tramos)
+                    const precio = r.precioDisponible ? r.precioTotal.toFixed(2).replace('.', ',') + ' €' : 'No disponible';
+                    const detallePrecio = !r.precioDisponible ? ''
+                        : (r.zonas ? `${r.zonas} ${r.zonas === 1 ? 'zona' : 'zonas'}` : '') + (r.zonaVerde ? (r.zonas ? ' + ' : '') + 'Zona Verde' : '');
                     const transbordos = r.numeroTransbordos || 0;
                     const hSalida = r.fechaHoraSalida ? extraeHora(r.fechaHoraSalida) : (r.tramos && r.tramos[0] ? r.tramos[0].horaSalida : '--:--');
                     const hLlegada = r.fechaHoraLlegada ? extraeHora(r.fechaHoraLlegada) : (r.tramos && r.tramos[r.tramos.length-1] ? r.tramos[r.tramos.length-1].horaLlegada : '--:--');
@@ -1666,7 +1669,7 @@
                                 <div class="flex items-center flex-wrap gap-1">${lineasBadges}</div>
                                 <div class="flex items-center gap-5 text-right tabular-nums">
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
-                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Tarifa</span><p class="font-extrabold text-emerald-600 text-sm">${precio} €</p></div>
+                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Billete sencillo</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo del billete sencillo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Cambios</span><p class="font-extrabold text-slate-800 text-sm">${transbordos}</p></div>
                                 </div>
                             </div>

@@ -1,0 +1,101 @@
+# Zona tarifaria de cada estación de Cercanías Madrid para el billete sencillo (US-034).
+# Zonas concéntricas del Consorcio: 0 (almendra central), A, B1, B2, B3, C1 y C2; V = Zona Verde (C9).
+# Fuentes: zonas del plano oficial de Cercanías Madrid (dic. 2024), que es el que sigue el mapa de la web;
+# estaciones de zona 0 y excepciones de Renfe (Aeropuerto T4 en B2, Azuqueca C1, Guadalajara C2) según
+# la tabla de tarifas de Cercanías. Si Renfe cambia una zona, se corrige solo aquí.
+stop_id,zona,estacion
+18004,0,Delicias
+35609,0,Embajadores
+18000,0,Madrid-Atocha Cercanías
+17000,0,Madrid-Chamartín-Clara Campoamor
+18002,0,Madrid-Nuevos Ministerios
+10000,0,Madrid-Príncipe Pío
+18001,0,Madrid-Recoletos
+18003,0,Méndez Álvaro P.V.
+18005,0,Pirámides
+18101,0,Sol
+35600,A,Aluche
+10001,A,Aravaca
+70002,A,Asamblea de Madrid-Entrevías
+35603,A,Cuatro Vientos
+35702,A,Doce de Octubre
+70003,A,El Pozo
+17001,A,Fuencarral
+98003,A,Fuente de la Mora
+35608,A,Laguna
+35602,A,Las Águilas
+97201,A,Madrid-Ramón y Cajal
+37001,A,Madrid-Villaverde Alto
+60100,A,Madrid-Villaverde Bajo
+35601,A,Maestra Justa Freire-Polidep. Aluche
+97200,A,Mirasierra-Paco de Lucía
+35703,A,Orcasitas
+97100,A,Pitis
+35704,A,Puente Alcocer
+60101,A,San Cristóbal Industrial
+60107,A,San Cristóbal de los Ángeles
+70109,A,Santa Eugenia
+98304,A,Valdebebas
+70001,A,Vallecas
+70100,A,Vicálvaro
+19003,B1,Alcobendas-San Sebastián de los Reyes
+35605,B1,Alcorcón
+70108,B1,Coslada
+10010,B1,El Barrial-Centro Comercial Pozuelo
+60109,B1,El Casar
+17003,B1,El Goloso
+37002,B1,Getafe-Centro
+60102,B1,Getafe-Industrial
+37011,B1,Getafe-Sector 3
+37010,B1,Las Margaritas
+35610,B1,Las Retamas
+35001,B1,Leganés
+35011,B1,Parque Polvoranca
+10002,B1,Pozuelo
+70101,B1,San Fernando de Henares
+35604,B1,San José de Valderas
+19001,B1,Universidad Pontificia de Comillas
+17009,B1,Universidad-Cantoblanco
+19002,B1,Valdelasfuentes
+35009,B1,Zarzaquemada
+35002,B2,Fuenlabrada
+35010,B2,La Serna-Fuenlabrada
+10101,B2,Las Matas
+10005,B2,Las Rozas
+98305,B2,Madrid-Aeropuerto T4
+10007,B2,Majadahonda
+35606,B2,Móstoles
+35607,B2,Móstoles-El Soto
+37012,B2,Parla
+10100,B2,Pinar de las Rozas
+60103,B2,Pinto
+70112,B2,Soto del Henares
+70102,B2,Torrejón de Ardoz
+17004,B2,Tres Cantos
+70103,B3,Alcalá de Henares
+70107,B3,Alcalá de Henares-Universidad
+60105,B3,Ciempozuelos
+17005,B3,Colmenar Viejo
+10104,B3,Galapagar-La Navata
+35012,B3,Humanes
+70111,B3,La Garena
+10103,B3,Torrelodones
+60104,B3,Valdemoro
+10200,B3,Villalba de Guadarrama
+12002,C1,Alpedrete
+60200,C1,Aranjuez
+70105,C1,Azuqueca
+10203,C1,El Escorial
+10202,C1,Las Zorreras-Navalquejigo
+12001,C1,Los Negrales
+70104,C1,Meco
+10201,C1,San Yago
+12006,C2,Cercedilla
+12004,C2,Collado Mediano
+70200,C2,Guadalajara
+12005,C2,Los Molinos-Guadarrama
+10205,C2,Robledo de Chavela
+10206,C2,Santa María de la Alameda-Peguerinos
+10204,C2,Zarzalejo
+12023,V,Los Cotos
+12020,V,Puerto de Navacerrada
