@@ -616,9 +616,9 @@
                             <select id="impactoLinea" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
                         </div>
                         <div>
-                            <label for="impactoIncidencias" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Incidencias concretas (opcional)</label>
-                            <select id="impactoIncidencias" multiple size="5" disabled aria-describedby="ayudaImpactoIncidencias"
-                                class="w-full min-h-32 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
+                            <p id="etiquetaImpactoIncidencias" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Incidencias concretas (opcional)</p>
+                            <div id="impactoIncidencias" role="group" aria-labelledby="etiquetaImpactoIncidencias" aria-describedby="ayudaImpactoIncidencias"
+                                class="max-h-56 overflow-y-auto space-y-2 pr-1"></div>
                             <p id="ayudaImpactoIncidencias" class="text-[11px] text-slate-500 mt-1">Pulsa «Analizar» para cargar las incidencias del periodo y la línea seleccionados.</p>
                         </div>
                         <button type="submit" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
@@ -3001,32 +3001,52 @@
         function limpiarOpcionesIncidenciasAnalisis() {
             const selector = document.getElementById('impactoIncidencias');
             selector.replaceChildren();
-            selector.disabled = true;
             document.getElementById('ayudaImpactoIncidencias').textContent =
                 'Pulsa «Analizar» para cargar las incidencias del periodo y la línea seleccionados.';
         }
 
-        /** Rellena la lista de incidencias disponibles para seleccionar una o varias. */
+        /** Alterna la selección de una tarjeta sin cambiar el color que indica su estado. */
+        function alternarIncidenciaAnalisis(boton) {
+            const seleccionada = boton.getAttribute('aria-pressed') !== 'true';
+            boton.setAttribute('aria-pressed', String(seleccionada));
+            boton.classList.toggle('ring-2', seleccionada);
+            boton.classList.toggle('ring-slate-900', seleccionada);
+            boton.classList.toggle('ring-offset-2', seleccionada);
+            boton.querySelector('[data-incidencia-check]').classList.toggle('invisible', !seleccionada);
+        }
+
+        /** Dibuja una tarjeta por incidencia; el color indica si sigue activa o ya finalizó. */
         function actualizarOpcionesIncidenciasAnalisis(incidencias) {
             const selector = document.getElementById('impactoIncidencias');
-            const seleccionadas = new Set(Array.from(selector.selectedOptions, opcion => opcion.value));
+            const seleccionadas = new Set(Array.from(selector.querySelectorAll('[aria-pressed="true"]'), boton => boton.dataset.incidenciaId));
             const opciones = Array.isArray(incidencias) ? incidencias : [];
             selector.replaceChildren();
             if (opciones.length === 0) {
-                selector.disabled = true;
                 document.getElementById('ayudaImpactoIncidencias').textContent =
                     'No hay incidencias para esos filtros. Prueba con otro periodo o línea.';
                 return;
             }
             selector.innerHTML = opciones.map(incidencia => {
                 const id = String(incidencia.id);
-                const estado = incidencia.activa ? 'activa' : 'finalizada';
-                const etiqueta = `#${id} · ${incidencia.linea} · ${incidencia.tipo} · ${formatearFechaIncidencia(incidencia.inicio)} · ${estado}`;
-                return `<option value="${escaparHtml(id)}"${seleccionadas.has(id) ? ' selected' : ''}>${escaparHtml(etiqueta)}</option>`;
+                const activa = Boolean(incidencia.activa);
+                const seleccionada = seleccionadas.has(id);
+                const estadoClase = activa ? 'bg-[#E2001A] border-[#E2001A] text-white' : 'bg-white border-[#E2001A] text-[#E2001A]';
+                const anilloClase = seleccionada ? 'ring-2 ring-slate-900 ring-offset-2' : '';
+                const etiquetaAccesible = `${incidencia.linea}, ${incidencia.tipo}, ${activa ? 'activa' : 'finalizada'}`;
+                return `<button type="button" data-incidencia-id="${escaparHtml(id)}" aria-label="${escaparHtml(etiquetaAccesible)}" aria-pressed="${seleccionada}"
+                            onclick="alternarIncidenciaAnalisis(this)"
+                            style="font-family: inherit"
+                            class="w-full flex items-center justify-between gap-3 rounded-xl border-2 px-3 py-2.5 text-left text-sm transition ${estadoClase} ${anilloClase}">
+                            <span class="min-w-0 flex-1 break-words">
+                                <span class="block font-bold">${escaparHtml(incidencia.linea)} · #${escaparHtml(id)}</span>
+                                <span class="block break-words">${escaparHtml(incidencia.tipo)}</span>
+                                <span class="block text-[11px] opacity-80">${escaparHtml(formatearFechaIncidencia(incidencia.inicio))}</span>
+                            </span>
+                            <i data-incidencia-check aria-hidden="true" class="fa-solid fa-check shrink-0 ${seleccionada ? '' : 'invisible'}"></i>
+                        </button>`;
             }).join('');
-            selector.disabled = false;
             document.getElementById('ayudaImpactoIncidencias').textContent =
-                `${opciones.length} incidencia(s). Selecciona una o varias; para varias, mantén Ctrl/Cmd al hacer clic.`;
+                `${opciones.length} incidencia(s). Pulsa una o varias tarjetas para seleccionarlas.`;
         }
 
         /** Pide el análisis con los filtros y, si no hay incidencias elegidas, carga las opciones disponibles. */
@@ -3035,7 +3055,7 @@
             const desde = document.getElementById('impactoDesde').value;
             const hasta = document.getElementById('impactoHasta').value;
             const linea = document.getElementById('impactoLinea').value;
-            const incidencias = Array.from(document.getElementById('impactoIncidencias').selectedOptions, opcion => opcion.value);
+            const incidencias = Array.from(document.querySelectorAll('#impactoIncidencias [aria-pressed="true"]'), boton => boton.dataset.incidenciaId);
             if (desde && hasta && desde >= hasta) {
                 cont.innerHTML = tarjetaMensajeAnalisis('La fecha «desde» debe ser anterior a «hasta».');
                 return;
