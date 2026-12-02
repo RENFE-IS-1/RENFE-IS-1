@@ -2692,17 +2692,32 @@
                 }
                 cont.innerHTML = `
                     <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5" role="status">
-                        <p class="font-bold text-amber-900"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
-                           ${afectan.length === 1 ? 'Hay 1 incidencia activa' : `Hay ${afectan.length} incidencias activas`} en las líneas de esta ruta</p>
-                        ${afectan.map(i => `
+                        <button type="button" class="w-full text-left font-bold text-amber-900 cursor-pointer" aria-expanded="false"
+                            aria-controls="incidencias-ruta-${idx}" onclick="alternarIncidenciasRuta(${idx}, this)">
+                            <i class="fa-solid fa-triangle-exclamation mr-1"></i>
+                            ${afectan.length === 1 ? 'Hay 1 incidencia activa' : `Hay ${afectan.length} incidencias activas`} en las líneas de esta ruta
+                            <i class="fa-solid fa-chevron-down ml-1 transition-transform" aria-hidden="true"></i>
+                        </button>
+                        <div id="incidencias-ruta-${idx}" class="hidden space-y-1.5">
+                            ${afectan.map(i => `
                             <button type="button" onclick="abrirDetalleIncidencia(${Number(i.id)}, 'ruta', ${idx}, this)"
                                 class="w-full text-left flex items-center gap-2 bg-white hover:bg-amber-100 border border-amber-100 rounded-lg px-2.5 py-1.5 transition">
                                 <span class="px-1.5 py-0.5 rounded text-white font-bold text-[10px]" style="background:${colorDeLinea(String(i.linea).replace(/[ab]$/, ''))}">${escaparHtml(i.linea)}</span>
                                 <span class="flex-1 min-w-0 truncate text-slate-700">${escaparHtml(textoCortoIncidencia(i))}</span>
                                 <span class="text-[#E2001A] font-bold whitespace-nowrap">Ver detalle <i class="fa-solid fa-chevron-right text-[9px]"></i></span>
                             </button>`).join('')}
+                        </div>
                     </div>`;
             });
+        }
+
+        function alternarIncidenciasRuta(indice, boton) {
+            const lista = document.getElementById(`incidencias-ruta-${indice}`);
+            if (!lista) return;
+            const expandida = boton.getAttribute('aria-expanded') === 'true';
+            boton.setAttribute('aria-expanded', String(!expandida));
+            lista.classList.toggle('hidden', expandida);
+            boton.querySelector('.fa-chevron-down')?.classList.toggle('rotate-180', !expandida);
         }
 
         // Abre el detalle de una incidencia: la pide al servidor y la muestra en una ventana encima de
