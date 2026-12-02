@@ -114,6 +114,29 @@ class AnalisisControllerTest {
                 .andExpect(jsonPath("$.limitaciones").isNotEmpty());
     }
 
+    /** El analista puede seleccionar varias incidencias concretas, como hace la lista múltiple de la web. */
+    @Test
+    void comoAnalista_filtraPorVariasIncidenciasConcretas() throws Exception {
+        Incidencia elegida = repositorio.findAll().stream()
+                .filter(i -> DESDE.equals(i.getInicio()))
+                .findFirst().orElseThrow();
+        Incidencia segunda = new Incidencia("C3", "AVISO_OFICIAL", "Avería", OrigenIncidencia.AVISO_OFICIAL,
+                "A2", DESDE.plusHours(1));
+        segunda.finalizar(DESDE.plusHours(1).plusMinutes(15));
+        segunda = repositorio.save(segunda);
+
+        mockMvc.perform(get("/api/analisis/incidencias")
+                        .param("desde", DESDE.toString())
+                        .param("hasta", DESDE.plusHours(2).toString())
+                        .param("linea", "C3")
+                        .param("incidencias", elegida.getId() + "," + segunda.getId())
+                        .header("Authorization", iniciarSesion("analista@cercanias.es", "Analista1234!")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incidenciasSeleccionadas.length()").value(2))
+                .andExpect(jsonPath("$.incidencias[0].id").value(elegida.getId()))
+                .andExpect(jsonPath("$.incidencias[1].id").value(segunda.getId()));
+    }
+
     /** Una línea que no existe y una fecha mal escrita dan 400. */
     @Test
     void parametrosNoValidos_dan400() throws Exception {

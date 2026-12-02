@@ -600,8 +600,8 @@
             <!-- Impacto de incidencias (US-030) -->
             <div id="analisis-impacto" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <section class="lg:col-span-4 card-surface rounded-2xl p-6">
-                    <h3 class="text-sm font-bold text-slate-800 mb-1">Periodo y línea</h3>
-                    <p class="text-xs text-slate-500 mb-4">Sin fechas se analizan los últimos 7 días y se comparan con la semana anterior.</p>
+                    <h3 class="text-sm font-bold text-slate-800 mb-1">Filtros del análisis</h3>
+                    <p class="text-xs text-slate-500 mb-4">Filtra por periodo, línea e incidencias concretas. Sin fechas se analizan los últimos 7 días y se comparan con la semana anterior.</p>
                     <form class="space-y-4" onsubmit="event.preventDefault(); analizarImpactoIncidencias();">
                         <div>
                             <label for="impactoDesde" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Desde</label>
@@ -614,6 +614,12 @@
                         <div>
                             <label for="impactoLinea" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Línea</label>
                             <select id="impactoLinea" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
+                        </div>
+                        <div>
+                            <label for="impactoIncidencias" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Incidencias concretas (opcional)</label>
+                            <select id="impactoIncidencias" multiple size="5" disabled aria-describedby="ayudaImpactoIncidencias"
+                                class="w-full min-h-32 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
+                            <p id="ayudaImpactoIncidencias" class="text-[11px] text-slate-500 mt-1">Pulsa «Analizar» para cargar las incidencias del periodo y la línea seleccionados.</p>
                         </div>
                         <button type="submit" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
                             <i class="fa-solid fa-magnifying-glass-chart"></i> Analizar
@@ -2920,6 +2926,9 @@
             analisisInicializado = true;
             document.getElementById('impactoLinea').innerHTML = '<option value="">Todas las líneas</option>'
                 + LINEAS_INCIDENCIAS.map(l => `<option value="${l}">${l}</option>`).join('');
+            ['impactoDesde', 'impactoHasta', 'impactoLinea'].forEach(id => {
+                document.getElementById(id).addEventListener('change', limpiarOpcionesIncidenciasAnalisis);
+            });
             document.getElementById('zonasFecha').value = new Date().toLocaleDateString('sv-SE');
             renderizarFranjasAnalisis();
             renderizarZonasAnalisis();
@@ -2988,12 +2997,45 @@
 
         // --- Impacto de incidencias (US-030) ---
 
-        /** Pide al servidor el análisis de impacto con el periodo y la línea del formulario y lo pinta. */
+        /** Vacía opciones que ya no corresponden al periodo o línea seleccionados. */
+        function limpiarOpcionesIncidenciasAnalisis() {
+            const selector = document.getElementById('impactoIncidencias');
+            selector.replaceChildren();
+            selector.disabled = true;
+            document.getElementById('ayudaImpactoIncidencias').textContent =
+                'Pulsa «Analizar» para cargar las incidencias del periodo y la línea seleccionados.';
+        }
+
+        /** Rellena la lista de incidencias disponibles para seleccionar una o varias. */
+        function actualizarOpcionesIncidenciasAnalisis(incidencias) {
+            const selector = document.getElementById('impactoIncidencias');
+            const seleccionadas = new Set(Array.from(selector.selectedOptions, opcion => opcion.value));
+            const opciones = Array.isArray(incidencias) ? incidencias : [];
+            selector.replaceChildren();
+            if (opciones.length === 0) {
+                selector.disabled = true;
+                document.getElementById('ayudaImpactoIncidencias').textContent =
+                    'No hay incidencias para esos filtros. Prueba con otro periodo o línea.';
+                return;
+            }
+            selector.innerHTML = opciones.map(incidencia => {
+                const id = String(incidencia.id);
+                const estado = incidencia.activa ? 'activa' : 'finalizada';
+                const etiqueta = `#${id} · ${incidencia.linea} · ${incidencia.tipo} · ${formatearFechaIncidencia(incidencia.inicio)} · ${estado}`;
+                return `<option value="${escaparHtml(id)}"${seleccionadas.has(id) ? ' selected' : ''}>${escaparHtml(etiqueta)}</option>`;
+            }).join('');
+            selector.disabled = false;
+            document.getElementById('ayudaImpactoIncidencias').textContent =
+                `${opciones.length} incidencia(s). Selecciona una o varias; para varias, mantén Ctrl/Cmd al hacer clic.`;
+        }
+
+        /** Pide el análisis con los filtros y, si no hay incidencias elegidas, carga las opciones disponibles. */
         async function analizarImpactoIncidencias() {
             const cont = document.getElementById('resultadoImpacto');
             const desde = document.getElementById('impactoDesde').value;
             const hasta = document.getElementById('impactoHasta').value;
             const linea = document.getElementById('impactoLinea').value;
+            const incidencias = Array.from(document.getElementById('impactoIncidencias').selectedOptions, opcion => opcion.value);
             if (desde && hasta && desde >= hasta) {
                 cont.innerHTML = tarjetaMensajeAnalisis('La fecha «desde» debe ser anterior a «hasta».');
                 return;
@@ -3002,6 +3044,7 @@
             if (desde) params.set('desde', desde);
             if (hasta) params.set('hasta', hasta);
             if (linea) params.set('linea', linea);
+            if (incidencias.length) params.set('incidencias', incidencias.join(','));
 
             cont.innerHTML = tarjetaCargandoAnalisis();
             try {
@@ -3010,7 +3053,9 @@
                     cont.innerHTML = tarjetaMensajeAnalisis(await leerMensajeErrorAnalisis(res));
                     return;
                 }
-                cont.innerHTML = htmlInformeImpacto(await res.json());
+                const informe = await res.json();
+                if (incidencias.length === 0) actualizarOpcionesIncidenciasAnalisis(informe.incidencias);
+                cont.innerHTML = htmlInformeImpacto(informe);
             } catch (_) {
                 cont.innerHTML = tarjetaMensajeAnalisis('No se ha podido conectar con el servidor.');
             }
