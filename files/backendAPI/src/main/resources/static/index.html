@@ -3031,17 +3031,17 @@
                 const activa = Boolean(incidencia.activa);
                 const seleccionada = seleccionadas.has(id);
                 const estadoClase = activa ? 'bg-[#E2001A] border-[#E2001A] text-white' : 'bg-white border-[#E2001A] text-[#E2001A]';
+                const chapaClase = activa ? 'bg-white text-[#E2001A]' : 'bg-[#E2001A] text-white';
                 const anilloClase = seleccionada ? 'ring-2 ring-slate-900 ring-offset-2' : '';
-                const etiquetaAccesible = `${incidencia.linea}, ${incidencia.tipo}, ${activa ? 'activa' : 'finalizada'}`;
-                return `<button type="button" data-incidencia-id="${escaparHtml(id)}" aria-label="${escaparHtml(etiquetaAccesible)}" aria-pressed="${seleccionada}"
+                const fecha = formatearFechaIncidencia(incidencia.inicio);
+                const detalle = `#${id} · ${incidencia.tipo} · ${fecha}`;
+                const etiquetaAccesible = `${incidencia.linea}, ${detalle}, ${activa ? 'activa' : 'finalizada'}`;
+                return `<button type="button" data-incidencia-id="${escaparHtml(id)}" aria-label="${escaparHtml(etiquetaAccesible)}" title="${escaparHtml(etiquetaAccesible)}" aria-pressed="${seleccionada}"
                             onclick="alternarIncidenciaAnalisis(this)"
                             style="font-family: inherit"
-                            class="w-full flex items-center justify-between gap-3 rounded-xl border-2 px-3 py-2.5 text-left text-sm transition ${estadoClase} ${anilloClase}">
-                            <span class="min-w-0 flex-1 break-words">
-                                <span class="block font-bold">${escaparHtml(incidencia.linea)} · #${escaparHtml(id)}</span>
-                                <span class="block break-words">${escaparHtml(incidencia.tipo)}</span>
-                                <span class="block text-[11px] opacity-80">${escaparHtml(formatearFechaIncidencia(incidencia.inicio))}</span>
-                            </span>
+                            class="w-full flex items-center gap-2 rounded-xl border-2 px-2.5 py-1.5 text-left text-xs transition ${estadoClase} ${anilloClase}">
+                            <span class="shrink-0 rounded-lg px-2 py-1 font-bold ${chapaClase}">${escaparHtml(incidencia.linea)}</span>
+                            <span class="min-w-0 flex-1 truncate">${escaparHtml(detalle)}</span>
                             <i data-incidencia-check aria-hidden="true" class="fa-solid fa-check shrink-0 ${seleccionada ? '' : 'invisible'}"></i>
                         </button>`;
             }).join('');
