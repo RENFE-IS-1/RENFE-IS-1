@@ -60,8 +60,10 @@ public class ConfiguracionRed {
     }
 
     @Bean
-    public ServicioBuscadorRutas buscadorRutas(RedTransporte red) {
-        ServicioBuscadorRutas buscador = new ServicioBuscadorRutas(red);
+    public ServicioBuscadorRutas buscadorRutas(
+            RedTransporte red,
+            @Value("${rutas.transbordo-minimo-segundos:120}") int transbordoMinimoSegundos) {
+        ServicioBuscadorRutas buscador = new ServicioBuscadorRutas(red, transbordoMinimoSegundos);
         // Una primera búsqueda al arrancar construye los índices del buscador. Así no se hace en la
         // primera petición y, después, varias peticiones a la vez solo leen esos índices.
         List<Estacion> estaciones = red.getAllEstaciones();

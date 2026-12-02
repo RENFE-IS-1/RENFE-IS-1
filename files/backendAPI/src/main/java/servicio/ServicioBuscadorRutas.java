@@ -43,8 +43,8 @@ import java.util.*;
  * </ol>
  */
 public class ServicioBuscadorRutas {
-    /** Tiempo de espera que se suma en cada transbordo entre trenes. */
-    private static final int MINUTOS_TRANSBORDO = 2;
+    /** Espera de reserva cuando GTFS no proporciona una regla para ese cambio concreto. */
+    private static final int TIEMPO_TRANSBORDO_PREDETERMINADO_SEGUNDOS = 120;
     /** Una ruta con un transbordo más solo se ofrece si ahorra al menos estos minutos. */
     private static final int AHORRO_MINIMO = 5;
     /** Número máximo de opciones devueltas. */
@@ -74,6 +74,7 @@ public class ServicioBuscadorRutas {
     private static final Linea A_PIE = new Linea("TRANS", "A pie", "Transbordo a pie", "000000");
 
     private final RedTransporte red;
+    private final int tiempoTransbordoPredeterminadoSegundos;
     private List<Recorrido> recorridos;                      // se construyen en la primera búsqueda
     private Map<String, List<int[]>> recorridosPorEstacion;  // estación -> {recorrido, posición}
     /** estación -> línea comercial -> horarios de esa línea en la estación, ordenados por llegada. */
@@ -103,7 +104,7 @@ public class ServicioBuscadorRutas {
     }
 
     /** Tramo de una ruta en construcción: en tren (recorrido >= 0) o a pie (recorrido = -1). */
-    private record Paso(int recorrido, String desde, String hasta, int minutos) {}
+    private record Paso(int recorrido, String desde, String hasta, int minutos, int segundos) {}
 
     /** Estado de una búsqueda concreta. */
     private final class Busqueda {
@@ -130,30 +131,41 @@ public class ServicioBuscadorRutas {
         void explorar(String x, int trenes, int minutos, int ultimoRecorrido, boolean vieneAPie) {
             if (++pasos > MAX_PASOS_BUSQUEDA) return;
 
-            // En tren
-            int espera = (trenes == 0) ? 0 : MINUTOS_TRANSBORDO;
+            // En tren. Si se acaba de caminar, ese tramo ya contiene el tiempo de transferencia.
             for (int[] rp : recorridosPorEstacion.getOrDefault(x, List.of())) {
                 if (rp[0] == ultimoRecorrido) continue; // bajarse y volver a subir al mismo tren no aporta nada
                 if (!activo[rp[0]]) continue;          // ese recorrido no tiene trenes estos días
                 Recorrido r = recorridos.get(rp[0]);
+                int espera = 0;
+                if (trenes > 0 && !vieneAPie) {
+                    Recorrido anterior = ultimoRecorrido >= 0 ? recorridos.get(ultimoRecorrido) : null;
+                    int segundos = anterior == null ? tiempoTransbordoPredeterminadoSegundos
+                            : tiempoEstimadoTransbordo(anterior, r, x);
+                    if (segundos < 0) continue;
+                    espera = (int) Math.ceil(segundos / 60.0);
+                }
                 int i = rp[1];
                 for (int j = i + 1; j < r.estaciones.length; j++) {
                     String y = r.estaciones[j];
                     if (visitadas.contains(y)) continue;
                     if (trenes + 1 + trenesHasta.getOrDefault(y, SIN_CAMINO) > limiteTrenes) continue;
                     int t = minutos + espera + r.llegada[j] - r.salida[i];
-                    avanzar(new Paso(rp[0], x, y, r.llegada[j] - r.salida[i]), y, trenes + 1, t, rp[0], false);
+                    avanzar(new Paso(rp[0], x, y, r.llegada[j] - r.salida[i], 0), y, trenes + 1, t, rp[0], false);
                 }
             }
 
             // A pie (no se encadenan dos tramos a pie)
             if (!vieneAPie) {
                 for (Transbordo tb : red.getTransbordosDesde(x)) {
+                    if (tb.getTransferType() < 0 || tb.getTransferType() > 2) continue;
                     String y = tb.getToStopId();
                     if (y.equals(x) || visitadas.contains(y) || red.getEstacion(y) == null) continue;
                     if (trenes + 1 + trenesHasta.getOrDefault(y, SIN_CAMINO) > limiteTrenes) continue;
-                    int andando = Math.max(1, tb.getMinTransferTime() / 60);
-                    avanzar(new Paso(-1, x, y, andando), y, trenes + 1, minutos + andando, -1, true);
+                    int segundosAndando = tb.getMinTransferTime() > 0
+                            ? tb.getMinTransferTime() : tiempoTransbordoPredeterminadoSegundos;
+                    int andando = (int) Math.ceil(segundosAndando / 60.0);
+                    avanzar(new Paso(-1, x, y, andando, segundosAndando), y, trenes + 1,
+                            minutos + andando, -1, true);
                 }
             }
         }
@@ -195,7 +207,15 @@ public class ServicioBuscadorRutas {
     }
 
     public ServicioBuscadorRutas(RedTransporte red) {
+        this(red, TIEMPO_TRANSBORDO_PREDETERMINADO_SEGUNDOS);
+    }
+
+    public ServicioBuscadorRutas(RedTransporte red, int tiempoTransbordoPredeterminadoSegundos) {
+        if (tiempoTransbordoPredeterminadoSegundos < 0) {
+            throw new IllegalArgumentException("El tiempo predeterminado de transbordo no puede ser negativo.");
+        }
         this.red = red;
+        this.tiempoTransbordoPredeterminadoSegundos = tiempoTransbordoPredeterminadoSegundos;
         // US-033: si llegan horarios nuevos, los índices se vuelven a construir en la siguiente búsqueda
         red.alCambiarHorarios(this::reiniciarIndices);
     }
@@ -328,7 +348,7 @@ public class ServicioBuscadorRutas {
      * Asigna trenes reales a la combinación en dos pasadas:
      * <ol>
      *   <li><b>Ida:</b> cada tramo toma el tren que llega antes, saliendo después de la hora pedida
-     *       (o de la llegada del tramo anterior más {@code MINUTOS_TRANSBORDO}). Así se obtiene la
+     *       (o de la llegada anterior más el tiempo mínimo aplicable de transfers.txt). Así se obtiene la
      *       hora de llegada más temprana posible con estas líneas.</li>
      *   <li><b>Vuelta:</b> desde el último tramo hacia el primero, cada uno se cambia por el tren que
      *       sale más tarde sin retrasar la llegada final. Evita esperas inútiles: de noche, en vez
@@ -349,19 +369,18 @@ public class ServicioBuscadorRutas {
         int n = pasos.size();
         TrenElegido[] ida = new TrenElegido[n];
         LocalDateTime t = salida.withSecond(0).withNano(0);
-        boolean yaEnTren = false;
         for (int i = 0; i < n; i++) {
             Paso p = pasos.get(i);
             if (p.recorrido() < 0) {
-                ida[i] = new TrenElegido(t, t.plusMinutes(p.minutos()), A_PIE);
+                ida[i] = new TrenElegido(t, t.plusSeconds(p.segundos()), A_PIE);
             } else {
-                LocalDateTime listo = yaEnTren ? t.plusMinutes(MINUTOS_TRANSBORDO) : t;
-                ida[i] = siguienteTren(lineaDe(p), p.desde(), p.hasta(), listo);
+                TrenElegido trenAnterior = i > 0 && pasos.get(i - 1).recorrido() >= 0 ? ida[i - 1] : null;
+                ida[i] = siguienteTren(lineaDe(p), p.desde(), p.hasta(), t, trenAnterior, p.desde());
                 // Si el tren anterior sigue como esta línea (mismo bloque), no hay que bajarse
                 TrenElegido mismo = (i > 0) ? continuacion(ida[i - 1], lineaDe(p), p.desde(), p.hasta()) : null;
+                if (mismo != null && !mismoTren(ida[i - 1], mismo, p.desde())) mismo = null;
                 if (mismo != null && (ida[i] == null || !mismo.llegada().isAfter(ida[i].llegada()))) ida[i] = mismo;
                 if (ida[i] == null) return null;
-                yaEnTren = true;
             }
             t = ida[i].llegada();
         }
@@ -372,24 +391,21 @@ public class ServicioBuscadorRutas {
         for (int i = n - 1; i >= 0; i--) {
             Paso p = pasos.get(i);
             if (p.recorrido() < 0) {
-                elegidos[i] = new TrenElegido(limite.minusMinutes(p.minutos()), limite, A_PIE);
+                elegidos[i] = new TrenElegido(limite.minusSeconds(p.segundos()), limite, A_PIE);
             } else {
                 TrenElegido mismo = (i < n - 1) ? anterior(elegidos[i + 1], lineaDe(p), p.desde(), p.hasta()) : null;
+                if (mismo != null && !mismoTren(mismo, elegidos[i + 1], p.hasta())) mismo = null;
                 if (mismo != null && !mismo.salida().isBefore(ida[i].salida())) {
                     elegidos[i] = mismo; // el mismo tren que el tramo siguiente
                 } else {
-                    TrenElegido tarde = ultimoTren(lineaDe(p), p.desde(), p.hasta(), ida[i].salida(), limite);
+                    TrenElegido trenSiguiente = i + 1 < n && pasos.get(i + 1).recorrido() >= 0
+                            ? elegidos[i + 1] : null;
+                    TrenElegido tarde = ultimoTren(lineaDe(p), p.desde(), p.hasta(), ida[i].salida(), limite,
+                            trenSiguiente, p.hasta());
                     elegidos[i] = (tarde != null) ? tarde : ida[i]; // el de la ida siempre cumple
                 }
             }
             limite = elegidos[i].salida();
-            if (p.recorrido() >= 0 && hayTrenAntes(pasos, i)) {
-                // Sin transbordo si el tramo anterior puede ser el mismo tren (mismo bloque)
-                Paso antes = pasos.get(i - 1);
-                TrenElegido previo = antes.recorrido() < 0 ? null
-                        : anterior(elegidos[i], lineaDe(antes), antes.desde(), antes.hasta());
-                if (previo == null) limite = limite.minusMinutes(MINUTOS_TRANSBORDO);
-            }
         }
 
         for (int i = 1; i < n; i++) {
@@ -400,7 +416,10 @@ public class ServicioBuscadorRutas {
                 // lo que se tarda hasta llegar a esa estación y el tiempo de transbordo.
                 if (reintentos == 0) return null;
                 Duration hastaElHueco = Duration.between(elegidos[0].salida(), elegidos[i - 1].llegada());
-                LocalDateTime nuevaSalida = elegidos[i].salida().minus(hastaElHueco).minusMinutes(MINUTOS_TRANSBORDO);
+                int minimoTransbordo = pasos.get(i - 1).recorrido() >= 0 && pasos.get(i).recorrido() >= 0
+                        ? Math.max(0, tiempoMinimoTransbordo(elegidos[i - 1], elegidos[i], pasos.get(i).desde()))
+                        : 0;
+                LocalDateTime nuevaSalida = elegidos[i].salida().minus(hastaElHueco).minusSeconds(minimoTransbordo);
                 if (!nuevaSalida.isAfter(elegidos[0].salida())) nuevaSalida = elegidos[0].salida().plusMinutes(1);
                 return programar(pasos, nuevaSalida, tramos, clave, reintentos - 1);
             }
@@ -415,7 +434,7 @@ public class ServicioBuscadorRutas {
             Linea linea = elegidos[i].linea();
             // Tramos seguidos hechos por el mismo tren (mismo bloque): un solo tramo, sin transbordo
             while (i + 1 < n && pasos.get(i + 1).recorrido() >= 0 && p.recorrido() >= 0
-                    && mismoTren(elegidos[i], elegidos[i + 1])) {
+                    && mismoTren(elegidos[i], elegidos[i + 1], pasos.get(i + 1).desde())) {
                 linea = lineaComercial(linea, elegidos[i + 1].linea());
                 i++;
                 p = pasos.get(i);
@@ -441,8 +460,19 @@ public class ServicioBuscadorRutas {
 
     /** True si {@code b} es el viaje que hace el mismo tren justo después de {@code a}. */
     private boolean mismoTren(TrenElegido a, TrenElegido b) {
-        return a.viaje() != null && b.viaje() != null && b.viaje().equals(vecinoDeBloque(a.viaje(), 1))
-                && a.inicioDia() != null && a.inicioDia().equals(b.inicioDia());
+        return mismoTren(a, b, null);
+    }
+
+    private boolean mismoTren(TrenElegido a, TrenElegido b, String parada) {
+        if (a.viaje() == null || b.viaje() == null || !b.viaje().equals(vecinoDeBloque(a.viaje(), 1))
+                || a.inicioDia() == null || !a.inicioDia().equals(b.inicioDia())) return false;
+        if (parada == null) return true;
+        Viaje anterior = red.getViaje(a.viaje());
+        Viaje siguiente = red.getViaje(b.viaje());
+        if (anterior == null || siguiente == null) return true;
+        Transbordo regla = red.getReglaTransbordo(parada, parada, anterior.getId(), siguiente.getId(),
+                anterior.getRouteId(), siguiente.getRouteId());
+        return regla == null || (regla.getTransferType() != 3 && regla.getTransferType() != 5);
     }
 
     /**
@@ -507,7 +537,8 @@ public class ServicioBuscadorRutas {
      * antes de {@code noAntes} y llegan no después de {@code limite}, el que sale más tarde (a igual
      * salida, el que llega antes). Null si no hay ninguno.
      */
-    private TrenElegido ultimoTren(String linea, String desde, String hasta, LocalDateTime noAntes, LocalDateTime limite) {
+    private TrenElegido ultimoTren(String linea, String desde, String hasta, LocalDateTime noAntes,
+                                   LocalDateTime limite, TrenElegido trenSiguiente, String paradaTransbordo) {
         List<ParadaHorario> horarios = horariosPorEstacionYLinea
                 .getOrDefault(desde, Map.of()).getOrDefault(linea, List.of());
         TrenElegido mejor = null;
@@ -533,6 +564,11 @@ public class ServicioBuscadorRutas {
 
                 LocalDateTime sal = inicioDia.plusSeconds(ph.getDepartureTime());
                 LocalDateTime lleg = inicioDia.plusSeconds(bajada.getArrivalTime());
+                if (trenSiguiente != null) {
+                    int minimo = tiempoMinimoTransbordo(
+                            new TrenElegido(sal, lleg, l, v.getId(), inicioDia), trenSiguiente, paradaTransbordo);
+                    if (minimo < 0 || lleg.plusSeconds(minimo).isAfter(trenSiguiente.salida())) continue;
+                }
                 if (mejor == null || sal.isAfter(mejor.salida())
                         || (sal.equals(mejor.salida()) && lleg.isBefore(mejor.llegada()))) {
                     mejor = new TrenElegido(sal, lleg, l, v.getId(), inicioDia);
@@ -552,7 +588,8 @@ public class ServicioBuscadorRutas {
      * binaria y se para en cuanto un tren llega a {@code desde} después de la mejor llegada a
      * {@code hasta} encontrada, porque ninguno posterior puede mejorarla.
      */
-    private TrenElegido siguienteTren(String linea, String desde, String hasta, LocalDateTime listo) {
+    private TrenElegido siguienteTren(String linea, String desde, String hasta, LocalDateTime listo,
+                                      TrenElegido trenAnterior, String paradaTransbordo) {
         List<ParadaHorario> horarios = horariosPorEstacionYLinea
                 .getOrDefault(desde, Map.of()).getOrDefault(linea, List.of());
         TrenElegido mejor = null;
@@ -574,9 +611,15 @@ public class ServicioBuscadorRutas {
                 ParadaHorario bajada = paradaPosterior(v.getId(), ph.getStopSequence(), hasta);
                 if (bajada == null) continue;
 
+                LocalDateTime salida = inicioDia.plusSeconds(ph.getDepartureTime());
                 LocalDateTime llegada = inicioDia.plusSeconds(bajada.getArrivalTime());
+                if (trenAnterior != null) {
+                    TrenElegido candidato = new TrenElegido(salida, llegada, l, v.getId(), inicioDia);
+                    int minimo = tiempoMinimoTransbordo(trenAnterior, candidato, paradaTransbordo);
+                    if (minimo < 0 || salida.isBefore(trenAnterior.llegada().plusSeconds(minimo))) continue;
+                }
                 if (mejor == null || llegada.isBefore(mejor.llegada())) {
-                    mejor = new TrenElegido(inicioDia.plusSeconds(ph.getDepartureTime()), llegada, l, v.getId(), inicioDia);
+                    mejor = new TrenElegido(salida, llegada, l, v.getId(), inicioDia);
                 }
             }
         }
@@ -600,6 +643,35 @@ public class ServicioBuscadorRutas {
             if (ph.getStopSequence() > secuencia && ph.getStopId().equals(estacion)) return ph;
         }
         return null;
+    }
+
+    /** Devuelve los segundos mínimos entre dos trenes, o -1 si GTFS prohíbe esa conexión. */
+    private int tiempoMinimoTransbordo(TrenElegido anterior, TrenElegido siguiente, String parada) {
+        if (anterior == null || siguiente == null) return 0;
+        Viaje viajeAnterior = red.getViaje(anterior.viaje());
+        Viaje viajeSiguiente = red.getViaje(siguiente.viaje());
+        if (viajeAnterior == null || viajeSiguiente == null) return tiempoTransbordoPredeterminadoSegundos;
+
+        Transbordo regla = red.getReglaTransbordo(parada, parada,
+                viajeAnterior.getId(), viajeSiguiente.getId(),
+                viajeAnterior.getRouteId(), viajeSiguiente.getRouteId());
+        if (regla != null && regla.getTransferType() == 3) return -1;
+        // transfer_type=4 permite seguir a bordo. transfer_type=5 exige bajarse aunque el feed
+        // marque ambos viajes con el mismo block_id.
+        if ((regla != null && regla.getTransferType() == 4)
+                || (mismoTren(anterior, siguiente, parada) && (regla == null || regla.getTransferType() != 5))) return 0;
+        if (regla != null && regla.getMinTransferTime() > 0) return regla.getMinTransferTime();
+        return tiempoTransbordoPredeterminadoSegundos;
+    }
+
+    /** Tiempo para ordenar candidatos, usando reglas de ruta (las reglas de viaje se aplican al programar). */
+    private int tiempoEstimadoTransbordo(Recorrido anterior, Recorrido siguiente, String parada) {
+        Transbordo regla = red.getReglaTransbordo(parada, parada, null, null,
+                anterior.linea.getId(), siguiente.linea.getId());
+        if (regla != null && regla.getTransferType() == 3) return -1;
+        if (regla != null && regla.getTransferType() == 4) return 0;
+        if (regla != null && regla.getMinTransferTime() > 0) return regla.getMinTransferTime();
+        return tiempoTransbordoPredeterminadoSegundos;
     }
 
     /**
@@ -626,6 +698,7 @@ public class ServicioBuscadorRutas {
             for (Estacion e : red.getAllEstaciones()) {
                 if (dist.containsKey(e.getId())) continue;
                 for (Transbordo t : red.getTransbordosDesde(e.getId())) {
+                    if (t.getTransferType() < 0 || t.getTransferType() > 2) continue;
                     Integer d = dist.get(t.getToStopId());
                     if (d != null && d <= k - 1) nuevas.put(e.getId(), k);
                 }

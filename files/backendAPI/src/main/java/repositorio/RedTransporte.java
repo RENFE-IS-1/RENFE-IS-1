@@ -579,6 +579,22 @@ public class RedTransporte {
         return transbordosPorEstacion.getOrDefault(stopId, new ArrayList<>());
     }
 
+    /**
+     * Regla GTFS más específica aplicable al par de viajes y paradas indicado, o null si no hay
+     * ninguna. La especificidad de transfers.txt da prioridad a reglas de viaje sobre las de ruta.
+     */
+    public Transbordo getReglaTransbordo(String fromStopId, String toStopId,
+                                         String fromTripId, String toTripId,
+                                         String fromRouteId, String toRouteId) {
+        Transbordo mejor = null;
+        for (Transbordo regla : getTransbordosDesde(fromStopId)) {
+            if (!toStopId.equals(regla.getToStopId())
+                    || !regla.aplicaA(fromTripId, toTripId, fromRouteId, toRouteId)) continue;
+            if (mejor == null || regla.getSpecificity() > mejor.getSpecificity()) mejor = regla;
+        }
+        return mejor;
+    }
+
     public List<Estacion> getEstacionesEnRadio(double lat, double lon, double radioKm) {
         List<Estacion> cercanas = new ArrayList<>();
         for (Estacion est : estacionesById.values()) {
