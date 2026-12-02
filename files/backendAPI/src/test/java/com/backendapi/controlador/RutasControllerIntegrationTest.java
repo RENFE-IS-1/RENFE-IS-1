@@ -83,6 +83,18 @@ class RutasControllerIntegrationTest {
                 .andExpect(jsonPath("$[0].nombre").value("Atocha"));
     }
 
+    /** La API de sugerencias encuentra nombres parciales y corrige una errata de inserción. */
+    @Test
+    void endpointEstacionesDevuelveSugerenciasParcialesYConErratas() throws Exception {
+        http.perform(get("/api/estaciones").param("nombre", "Ato"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].nombre").value("Atocha"));
+
+        http.perform(get("/api/estaciones").param("nombre", "Atoca"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].nombre").value("Atocha"));
+    }
+
     /** La petición HTTP consulta el horario real de prueba y serializa los datos de llegada. */
     @Test
     void endpointLlegadasDevuelveTrenProgramado() throws Exception {
