@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import modelo.ParadaHorario;
+import modelo.Transbordo;
 import repositorio.RedTransporte;
 
 class GTFSLoaderTest {
@@ -32,6 +33,8 @@ class GTFSLoaderTest {
         assertNotNull(red.getEstacion("A"));
         assertEquals(2, red.getRutaDeViaje("T1").size());
         assertEquals("123ABC", red.getLinea("1001").getColor());
+        assertEquals(1, red.getTransbordosDesde("A").size());
+        assertEquals(90, red.getTransbordosDesde("A").get(0).getMinTransferTime());
     }
 
     /** Un nombre GTFS con coma entrecomillada debe conservarse completo, sin desplazar latitud y longitud. */
@@ -82,12 +85,30 @@ class GTFSLoaderTest {
         assertTrue(red.isServicioActivo("SVC", LocalDate.of(2026, 10, 27)));
     }
 
+    /** Las cabeceras opcionales de transfers.txt se leen por nombre, no por una posición fija. */
+    @Test
+    void cargaSelectoresDeRutaYViajeEnReglaDeTransbordo() throws IOException {
+        prepararArchivosGtfs(false, false);
+        escribir("transfers.txt", "from_stop_id,to_stop_id,from_route_id,to_route_id,from_trip_id,to_trip_id,transfer_type,min_transfer_time\n"
+                + "A,B,1001,1002,T1,T2,2,150\n");
+        RedTransporte red = new RedTransporte();
+
+        new GTFSLoader().cargarDesdeDirectorio(directorioTemporal.toString(), red);
+
+        Transbordo regla = red.getTransbordosDesde("A").get(0);
+        assertEquals("1001", regla.getFromRouteId());
+        assertEquals("1002", regla.getToRouteId());
+        assertEquals("T1", regla.getFromTripId());
+        assertEquals("T2", regla.getToTripId());
+        assertEquals(150, regla.getMinTransferTime());
+    }
+
     private void prepararArchivosGtfs(boolean nombreConComa, boolean eliminarServicio) throws IOException {
         String nombre = nombreConComa ? "\"Central, Chamartín\"" : "Central";
         escribir("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA," + nombre + ",40.0,-3.0\nB,Terminal,40.5,-3.7\n");
         escribir("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color\n1001,ag,C1,Prueba,2,123ABC,FFFFFF\n");
         escribir("trips.txt", "route_id,service_id,trip_id\n1001,SVC,T1\n");
-        escribir("transfers.txt", "from_stop_id,to_stop_id,transfer_type,min_transfer_time\n");
+        escribir("transfers.txt", "from_stop_id,to_stop_id,transfer_type,min_transfer_time\nA,B,2,90\n");
         escribir("stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,08:00:00,08:00:00,A,1\nT1,08:30:00,08:30:00,B,2\n");
         escribir("calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nSVC,1,0,0,0,0,0,0,20261026,20261026\n");
         if (eliminarServicio) escribir("calendar_dates.txt", "service_id,date,exception_type\nSVC,20261026,2\n");

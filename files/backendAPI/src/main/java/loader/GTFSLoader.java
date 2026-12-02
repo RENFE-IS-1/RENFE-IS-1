@@ -101,16 +101,26 @@ public class GTFSLoader {
 
     private void loadTransfers(String path, RedTransporte red) {
         try (BufferedReader br = Files.newBufferedReader(Path.of(path), StandardCharsets.UTF_8)) {
+            Map<String, Integer> col = indiceColumnas(br.readLine());
             String line;
-            br.readLine();
             while ((line = br.readLine()) != null) {
                 String[] p = parseCsv(line);
-                if (p.length >= 8) {
-                    String fromStop = p[0].trim();
-                    String toStop = p[1].trim();
-                    int type = p[6].trim().isEmpty() ? 0 : Integer.parseInt(p[6].trim());
-                    int minTime = p[7].trim().isEmpty() ? 0 : Integer.parseInt(p[7].trim());
-                    red.addTransbordo(new Transbordo(fromStop, toStop, type, minTime));
+                try {
+                    String fromStop = campoOpcional(p, col, "from_stop_id", null);
+                    String toStop = campoOpcional(p, col, "to_stop_id", null);
+                    // transfer_type 4/5 puede omitir paradas en GTFS, pero este modelo solo
+                    // representa reglas con una pareja explícita de paradas.
+                    if (fromStop == null || toStop == null) continue;
+
+                    int type = Integer.parseInt(campoOpcional(p, col, "transfer_type", "0"));
+                    int minTime = Integer.parseInt(campoOpcional(p, col, "min_transfer_time", "0"));
+                    red.addTransbordo(new Transbordo(fromStop, toStop,
+                            campoOpcional(p, col, "from_route_id", null),
+                            campoOpcional(p, col, "to_route_id", null),
+                            campoOpcional(p, col, "from_trip_id", null),
+                            campoOpcional(p, col, "to_trip_id", null), type, minTime));
+                } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+                    System.err.println("Línea de transfers.txt ignorada: " + line.trim());
                 }
             }
         } catch (IOException e) { System.err.println("Error transfers.txt: " + e.getMessage()); }
