@@ -63,14 +63,24 @@ public class BuscadorEstaciones {
     }
 
     private static boolean esSimilar(String s1, String s2) {
-        // Algoritmo de distancia Levenshtein sencillo para tolerar pequeñas erratas
+        // Distancia Levenshtein real: permite inserciones, borrados y sustituciones.
         int maxDist = Math.max(1, s1.length() / 4);
-        int dist = 0;
-        int minLen = Math.min(s1.length(), s2.length());
-        for (int i = 0; i < minLen; i++) {
-            if (s1.charAt(i) != s2.charAt(i)) dist++;
+        if (Math.abs(s1.length() - s2.length()) > maxDist) return false;
+
+        int[] anterior = new int[s2.length() + 1];
+        int[] actual = new int[s2.length() + 1];
+        for (int j = 0; j <= s2.length(); j++) anterior[j] = j;
+
+        for (int i = 1; i <= s1.length(); i++) {
+            actual[0] = i;
+            for (int j = 1; j <= s2.length(); j++) {
+                int coste = s1.charAt(i - 1) == s2.charAt(j - 1) ? 0 : 1;
+                actual[j] = Math.min(Math.min(actual[j - 1] + 1, anterior[j] + 1), anterior[j - 1] + coste);
+            }
+            int[] temporal = anterior;
+            anterior = actual;
+            actual = temporal;
         }
-        dist += Math.abs(s1.length() - s2.length());
-        return dist <= maxDist;
+        return anterior[s2.length()] <= maxDist;
     }
 }

@@ -94,6 +94,18 @@ class BuscadorEstacionesTest {
         red.addEstacion(new Estacion("1", "Atocha", 40.0, -3.0));
         BuscadorEstaciones buscador = new BuscadorEstaciones(red);
 
+        List<Estacion> resultado = buscador.buscar("Atoca");
+
+        assertEquals(1, resultado.size());
+        assertEquals("Atocha", resultado.get(0).getNombre());
+    }
+
+    @Test
+    void encuentraEstacionConUnaSustitucionDeLetra() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("1", "Atocha", 40.0, -3.0));
+        BuscadorEstaciones buscador = new BuscadorEstaciones(red);
+
         List<Estacion> resultado = buscador.buscar("Atosha");
 
         assertEquals(1, resultado.size());
