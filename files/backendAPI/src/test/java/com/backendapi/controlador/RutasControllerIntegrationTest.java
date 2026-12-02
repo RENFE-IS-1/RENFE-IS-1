@@ -1,6 +1,7 @@
 package com.backendapi.controlador;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -93,6 +94,16 @@ class RutasControllerIntegrationTest {
         http.perform(get("/api/estaciones").param("nombre", "Atoca"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nombre").value("Atocha"));
+    }
+
+    /** La búsqueda con erratas también funciona con nombres compuestos, como los del GTFS real. */
+    @Test
+    void endpointEncuentraErrataEnNombreCompuestoGtfs() throws Exception {
+        red.addEstacion(new Estacion("GTFS-A", "Madrid-Atocha Cercanías", 40.0, -3.0));
+
+        http.perform(get("/api/estaciones").param("nombre", "Atoca"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].nombre", hasItem("Madrid-Atocha Cercanías")));
     }
 
     /** La petición HTTP consulta el horario real de prueba y serializa los datos de llegada. */

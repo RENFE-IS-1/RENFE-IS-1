@@ -91,13 +91,13 @@ class BuscadorEstacionesTest {
     @Test
     void encuentraEstacionConUnaErrataPequena() {
         RedTransporte red = new RedTransporte();
-        red.addEstacion(new Estacion("1", "Atocha", 40.0, -3.0));
+        red.addEstacion(new Estacion("1", "Madrid-Atocha Cercanías", 40.0, -3.0));
         BuscadorEstaciones buscador = new BuscadorEstaciones(red);
 
         List<Estacion> resultado = buscador.buscar("Atoca");
 
         assertEquals(1, resultado.size());
-        assertEquals("Atocha", resultado.get(0).getNombre());
+        assertEquals("Madrid-Atocha Cercanías", resultado.get(0).getNombre());
     }
 
     @Test

@@ -47,7 +47,7 @@ public class BuscadorEstaciones {
         if (resultado.isEmpty() && buscado.length() >= 4) {
             for (Estacion e : red.getAllEstaciones()) {
                 String norm = normalizar(e.getNombre());
-                if (esSimilar(buscado, norm)) {
+                if (esSimilar(buscado, norm) || contienePalabraSimilar(buscado, norm)) {
                     resultado.add(e);
                 }
             }
@@ -82,5 +82,17 @@ public class BuscadorEstaciones {
             actual = temporal;
         }
         return anterior[s2.length()] <= maxDist;
+    }
+
+    /**
+     * Los nombres GTFS pueden incluir municipio y tipo de estación (por ejemplo,
+     * "Madrid-Atocha Cercanías"). Compara también cada palabra para que una errata
+     * en el nombre principal no falle por la longitud de los calificadores.
+     */
+    private static boolean contienePalabraSimilar(String buscado, String nombre) {
+        for (String palabra : nombre.split("[^\\p{L}\\p{N}]+")) {
+            if (esSimilar(buscado, palabra)) return true;
+        }
+        return false;
     }
 }
