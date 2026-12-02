@@ -256,8 +256,11 @@
                             <label for="origen" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Estación de Origen</label>
                             <div class="relative">
                                 <i class="fa-solid fa-circle-dot text-emerald-600 text-xs absolute left-3.5 top-3.5"></i>
-                                <input type="text" id="origen" value="Atocha" required
+                                <input type="text" id="origen" value="Atocha" required autocomplete="off" role="combobox"
+                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="origenSugerencias"
                                     class="w-full pl-9 pr-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
+                                <div id="origenSugerencias" role="listbox" aria-label="Sugerencias de estación de origen"
+                                    class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
                             </div>
                         </div>
 
@@ -272,8 +275,11 @@
                             <label for="destino" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Estación de Destino</label>
                             <div class="relative">
                                 <i class="fa-solid fa-location-dot text-[#E2001A] text-xs absolute left-3.5 top-3.5"></i>
-                                <input type="text" id="destino" value="alcala" required
+                                <input type="text" id="destino" value="alcala" required autocomplete="off" role="combobox"
+                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="destinoSugerencias"
                                     class="w-full pl-9 pr-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
+                                <div id="destinoSugerencias" role="listbox" aria-label="Sugerencias de estación de destino"
+                                    class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
                             </div>
                         </div>
 
@@ -1411,6 +1417,166 @@
         function intercambiarEstaciones() {
             const o = document.getElementById('origen'), d = document.getElementById('destino');
             const tmp = o.value; o.value = d.value; d.value = tmp;
+        }
+
+        function prepararSugerenciasRuta() {
+            ['origen', 'destino'].forEach(campo => {
+                const entrada = document.getElementById(campo);
+                const lista = document.getElementById(`${campo}Sugerencias`);
+                if (!entrada || !lista) return;
+                const estado = { temporizador: null, peticion: null, elementos: [], indiceActivo: -1, enfocada: false };
+
+                entrada.addEventListener('input', () => cargarSugerenciasRuta(entrada, lista, estado));
+                entrada.addEventListener('focus', () => {
+                    estado.enfocada = true;
+                    if (entrada.value.trim().length >= 2) cargarSugerenciasRuta(entrada, lista, estado);
+                });
+                entrada.addEventListener('blur', () => {
+                    estado.enfocada = false;
+                    clearTimeout(estado.temporizador);
+                    estado.peticion?.abort();
+                    setTimeout(() => {
+                        if (!estado.enfocada) cerrarSugerenciasRuta(entrada, lista, estado);
+                    }, 120);
+                });
+                entrada.addEventListener('keydown', evento => manejarTeclasSugerenciasRuta(evento, entrada, lista, estado));
+            });
+        }
+
+        function cargarSugerenciasRuta(entrada, lista, estado) {
+            clearTimeout(estado.temporizador);
+            estado.peticion?.abort();
+            const consulta = entrada.value.trim();
+            if (consulta.length < 2) {
+                estado.elementos = [];
+                cerrarSugerenciasRuta(entrada, lista, estado);
+                return;
+            }
+
+            lista.replaceChildren();
+            estado.elementos = [];
+            estado.indiceActivo = -1;
+            entrada.removeAttribute('aria-activedescendant');
+            const cargando = document.createElement('div');
+            cargando.setAttribute('role', 'option');
+            cargando.setAttribute('aria-disabled', 'true');
+            cargando.className = 'px-3.5 py-2.5 text-sm text-slate-500';
+            cargando.textContent = 'Buscando estaciones…';
+            lista.appendChild(cargando);
+            lista.classList.remove('hidden');
+            entrada.setAttribute('aria-expanded', 'true');
+
+            estado.temporizador = setTimeout(async () => {
+                const peticion = new AbortController();
+                estado.peticion = peticion;
+                try {
+                    const respuesta = await fetch(`/api/estaciones?nombre=${encodeURIComponent(consulta)}`, { signal: peticion.signal });
+                    if (!respuesta.ok) throw new Error('No se pudieron cargar las estaciones.');
+                    const estaciones = await respuesta.json();
+                    if (!estado.enfocada || entrada.value.trim() !== consulta) return;
+                    mostrarSugerenciasRuta(entrada, lista, estado, estaciones, consulta);
+                } catch (error) {
+                    if (error.name === 'AbortError' || !estado.enfocada || entrada.value.trim() !== consulta) return;
+                    mostrarSugerenciasRuta(entrada, lista, estado, [], consulta, 'No se pudieron cargar las sugerencias.');
+                }
+            }, 180);
+        }
+
+        function mostrarSugerenciasRuta(entrada, lista, estado, estaciones, consulta, mensajeVacio = null) {
+            lista.replaceChildren();
+            entrada.removeAttribute('aria-activedescendant');
+            estado.elementos = [...estaciones]
+                .filter(estacion => estacion?.nombre)
+                .sort((a, b) => {
+                    const q = sinTildes(consulta);
+                    const nombreA = sinTildes(a.nombre), nombreB = sinTildes(b.nombre);
+                    const rango = nombre => nombre === q ? 0 : nombre.startsWith(q) ? 1 : nombre.includes(q) ? 2 : 3;
+                    return rango(nombreA) - rango(nombreB) || a.nombre.localeCompare(b.nombre, 'es');
+                })
+                .slice(0, 8);
+            estado.indiceActivo = -1;
+
+            if (estado.elementos.length === 0) {
+                const vacio = document.createElement('div');
+                vacio.setAttribute('role', 'option');
+                vacio.setAttribute('aria-disabled', 'true');
+                vacio.className = 'px-3.5 py-2.5 text-sm text-slate-500';
+                vacio.textContent = mensajeVacio || 'No se encontraron estaciones. Prueba otra búsqueda.';
+                lista.appendChild(vacio);
+            } else {
+                estado.elementos.forEach((estacion, indice) => {
+                    const opcion = document.createElement('button');
+                    opcion.type = 'button';
+                    opcion.tabIndex = -1;
+                    opcion.id = `${entrada.id}Sugerencia${indice}`;
+                    opcion.setAttribute('role', 'option');
+                    opcion.setAttribute('aria-selected', 'false');
+                    opcion.className = 'w-full px-3.5 py-2.5 text-left text-sm text-slate-700 hover:bg-red-50 hover:text-[#E2001A] focus:bg-red-50 focus:outline-none transition';
+
+                    const nombre = document.createElement('span');
+                    nombre.className = 'block font-semibold';
+                    nombre.textContent = estacion.nombre;
+                    const tipo = document.createElement('span');
+                    tipo.className = 'block text-[11px] text-slate-400';
+                    tipo.textContent = 'Estación de Cercanías';
+                    opcion.append(nombre, tipo);
+                    opcion.addEventListener('pointerdown', evento => evento.preventDefault());
+                    opcion.addEventListener('click', () => seleccionarSugerenciaRuta(entrada, lista, estado, estacion));
+                    lista.appendChild(opcion);
+                });
+            }
+
+            lista.classList.remove('hidden');
+            entrada.setAttribute('aria-expanded', 'true');
+        }
+
+        function manejarTeclasSugerenciasRuta(evento, entrada, lista, estado) {
+            if (lista.classList.contains('hidden')) return;
+            const opciones = [...lista.querySelectorAll('[role="option"]:not([aria-disabled="true"])')];
+            if (evento.key === 'ArrowDown' && opciones.length) {
+                evento.preventDefault();
+                estado.indiceActivo = (estado.indiceActivo + 1) % opciones.length;
+                actualizarOpcionActivaRuta(entrada, opciones, estado.indiceActivo);
+            } else if (evento.key === 'ArrowUp' && opciones.length) {
+                evento.preventDefault();
+                estado.indiceActivo = estado.indiceActivo <= 0 ? opciones.length - 1 : estado.indiceActivo - 1;
+                actualizarOpcionActivaRuta(entrada, opciones, estado.indiceActivo);
+            } else if (evento.key === 'Enter' && estado.indiceActivo >= 0 && estado.elementos[estado.indiceActivo]) {
+                evento.preventDefault();
+                seleccionarSugerenciaRuta(entrada, lista, estado, estado.elementos[estado.indiceActivo]);
+            } else if (evento.key === 'Escape') {
+                evento.preventDefault();
+                cerrarSugerenciasRuta(entrada, lista, estado);
+            }
+        }
+
+        function actualizarOpcionActivaRuta(entrada, opciones, indice) {
+            opciones.forEach((opcion, i) => {
+                const activa = i === indice;
+                opcion.setAttribute('aria-selected', String(activa));
+                opcion.classList.toggle('bg-red-50', activa);
+                opcion.classList.toggle('text-[#E2001A]', activa);
+            });
+            const activa = opciones[indice];
+            if (activa) {
+                entrada.setAttribute('aria-activedescendant', activa.id);
+                activa.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        function seleccionarSugerenciaRuta(entrada, lista, estado, estacion) {
+            entrada.value = estacion.nombre;
+            cerrarSugerenciasRuta(entrada, lista, estado);
+        }
+
+        function cerrarSugerenciasRuta(entrada, lista, estado) {
+            clearTimeout(estado.temporizador);
+            estado.peticion?.abort();
+            estado.peticion = null;
+            lista.classList.add('hidden');
+            entrada.setAttribute('aria-expanded', 'false');
+            entrada.removeAttribute('aria-activedescendant');
+            estado.indiceActivo = -1;
         }
 
         async function buscarRutas() {
@@ -3636,6 +3802,7 @@
         document.addEventListener('DOMContentLoaded', async () => {
             comprobarEstadoHorarios();
             setInterval(comprobarEstadoHorarios, 30 * 60 * 1000); // cada media hora
+            prepararSugerenciasRuta();
             actualizarBotonHeaderUsuario();
             await cargarDatosUsuarioLogueado();
             setCriterio('tiempo');
