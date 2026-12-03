@@ -302,6 +302,7 @@
                             <label for="modoBusquedaRuta" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Preferencia de horario</label>
                             <select id="modoBusquedaRuta" class="w-full px-3 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]">
                                 <option value="salida">Salir a partir de</option>
+                                <option value="llegada">Llegar antes de</option>
                             </select>
                         </div>
 
@@ -1667,7 +1668,7 @@
 
             try {
                 const parametros = new URLSearchParams({
-                    origen, destino, criterio,
+                    origen, destino, criterio, modo,
                     salida: `${fecha}T${hora}:00`
                 });
                 const res = await fetch(`/api/rutas?${parametros.toString()}`);
@@ -1724,7 +1725,9 @@
 
                 header.classList.remove('hidden');
                 document.getElementById('routeTitle').innerText = `${nombreOrigenOficial} ➔ ${nombreDestinoOficial}`;
-                document.getElementById('routeSub').innerText = `${rutas.length} alternativas · Salir desde ${formatoFechaRuta(fecha)} a las ${hora}`;
+                const fechaHoraTexto = `${formatoFechaRuta(fecha)} a las ${hora}`;
+                const preferenciaTexto = modo === 'llegada' ? 'Llegar antes del' : 'Salir desde';
+                document.getElementById('routeSub').innerText = `${rutas.length} alternativas · ${preferenciaTexto} ${fechaHoraTexto}`;
                 document.getElementById('badgeCriterio').innerText = `POR ${criterio.toUpperCase()}`;
 
                 container.innerHTML = '';

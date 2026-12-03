@@ -284,10 +284,22 @@ public class RutasController {
             @RequestParam(name = "destino") String destino,
             @RequestParam(name = "salida", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime salida,
+            @RequestParam(name = "modo", required = false, defaultValue = "salida") String modo,
             @RequestParam(name = "criterio", required = false, defaultValue = "tiempo") String criterio) {
         
         LocalDateTime hora = salida != null ? salida : ahora();
-        List<Ruta> encontradas = buscadorRutas.buscarRutas(estacion(origen), estacion(destino), hora);
+        if (!"salida".equalsIgnoreCase(modo) && !"llegada".equalsIgnoreCase(modo)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El modo de búsqueda debe ser salida o llegada.");
+        }
+        Estacion estacionOrigen = estacion(origen);
+        Estacion estacionDestino = estacion(destino);
+        List<Ruta> encontradas;
+        if ("salida".equalsIgnoreCase(modo)) {
+            encontradas = buscadorRutas.buscarRutas(estacionOrigen, estacionDestino, hora);
+        } else {
+            encontradas = buscadorRutas.buscarRutasLlegadaAntes(estacionOrigen, estacionDestino, hora);
+        }
 
         if (encontradas.isEmpty()) {
             return encontradas;

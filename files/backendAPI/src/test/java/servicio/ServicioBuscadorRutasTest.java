@@ -146,6 +146,73 @@ class ServicioBuscadorRutasTest {
                 LocalDateTime.of(2026, 10, 26, 8, 2)).isEmpty());
     }
 
+    @Test
+    void llegarAntesDeEligeLaSalidaMasTardiaQueCumpleElLimite() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40, -3));
+        red.addEstacion(new Estacion("B", "Destino", 40, -3));
+        red.addLinea(new Linea("1001", "C1", "Prueba", "000000"));
+        for (String viaje : List.of("T1", "T2")) red.addViaje(new Viaje(viaje, "1001", "SVC"));
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        boolean[] dias = new boolean[7];
+        dias[dia.getDayOfWeek().getValue() - 1] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, dia, dia));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 30 * 60, 8 * 3600 + 30 * 60, "B", 2));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 10 * 60, 8 * 3600 + 10 * 60, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 40 * 60, 8 * 3600 + 40 * 60, "B", 2));
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutasLlegadaAntes(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 8, 45));
+
+        assertEquals(1, rutas.size());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 10), rutas.get(0).getTramos().get(0).getFechaHoraSalida());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 40), rutas.get(0).getFechaHoraLlegada());
+    }
+
+    @Test
+    void llegarAntesDeDescartaUnTrenQueElRetrasoRenfeHaceLlegarTarde() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40, -3));
+        red.addEstacion(new Estacion("B", "Destino", 40, -3));
+        red.addLinea(new Linea("1001", "C1", "Prueba", "000000"));
+        for (String viaje : List.of("T1", "T2", "T3")) red.addViaje(new Viaje(viaje, "1001", "SVC"));
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        boolean[] dias = new boolean[7];
+        dias[dia.getDayOfWeek().getValue() - 1] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, dia, dia));
+        red.addParadaHorario(new ParadaHorario("T1", 7 * 3600 + 50 * 60, 7 * 3600 + 50 * 60, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 15 * 60, 8 * 3600 + 15 * 60, "B", 2));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 30 * 60, 8 * 3600 + 30 * 60, "B", 2));
+        red.addParadaHorario(new ParadaHorario("T3", 8 * 3600 + 15 * 60, 8 * 3600 + 15 * 60, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T3", 8 * 3600 + 35 * 60, 8 * 3600 + 35 * 60, "B", 2));
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of("T3", List.of(
+                new RetrasoParada("B", 2, null, 600, null)))));
+        red.setHorariosTiempoRealActivos(true);
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutasLlegadaAntes(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 8, 42));
+
+        assertEquals(1, rutas.size());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 0), rutas.get(0).getTramos().get(0).getFechaHoraSalida());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 30), rutas.get(0).getFechaHoraLlegada());
+    }
+
+    @Test
+    void llegarAntesDeRespetaRetrasosRealesEnUnTransbordo() {
+        RedTransporte red = crearRedConTransbordo(8 * 3600 + 25 * 60, null);
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of("T1", List.of(
+                new RetrasoParada("B", 2, null, 300, null)))));
+        red.setHorariosTiempoRealActivos(true);
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutasLlegadaAntes(red.getEstacion("A"), red.getEstacion("C"),
+                LocalDateTime.of(2026, 10, 26, 9, 0));
+
+        assertTrue(rutas.isEmpty());
+    }
+
     /** GTFS puede permitir una conexión inferior al fallback de dos minutos. */
     @Test
     void usaTiempoGtfsCuandoEsMenorQueElFallback() {

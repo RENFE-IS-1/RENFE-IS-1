@@ -247,6 +247,11 @@ public class ServicioBuscadorRutas {
         return red.leerHorarios(() -> buscarRutasConHorarios(origen, destino, salida));
     }
 
+    /** Rutas que llegan como máximo a la fecha y hora indicadas, con GTFS y retrasos Renfe activos. */
+    public List<Ruta> buscarRutasLlegadaAntes(Estacion origen, Estacion destino, LocalDateTime limiteLlegada) {
+        return red.leerHorarios(() -> buscarRutasLlegadaAntesConHorarios(origen, destino, limiteLlegada));
+    }
+
     private List<Ruta> buscarRutasConHorarios(Estacion origen, Estacion destino, LocalDateTime salida) {
         List<Ruta> opciones = new ArrayList<>();
         if (origen == null || destino == null || salida == null
@@ -266,9 +271,28 @@ public class ServicioBuscadorRutas {
         return opciones;
     }
 
+    private List<Ruta> buscarRutasLlegadaAntesConHorarios(Estacion origen, Estacion destino,
+                                                           LocalDateTime limiteLlegada) {
+        List<Ruta> opciones = new ArrayList<>();
+        if (origen == null || destino == null || limiteLlegada == null
+                || origen.getId().equals(destino.getId())) return opciones;
+        construirRecorridos();
+
+        LocalDate dia = limiteLlegada.toLocalDate();
+        List<RutaProgramada> elegidas = buscarEnDias(origen, destino, limiteLlegada,
+                dia.minusDays(2), dia, true);
+        for (RutaProgramada ruta : elegidas) opciones.add(ruta.ruta());
+        return opciones;
+    }
+
     /** Búsqueda completa usando solo los recorridos que circulan entre esas dos fechas. */
     private List<RutaProgramada> buscarEnDias(Estacion origen, Estacion destino, LocalDateTime salida,
                                               LocalDate desdeDia, LocalDate hastaDia) {
+        return buscarEnDias(origen, destino, salida, desdeDia, hastaDia, false);
+    }
+
+    private List<RutaProgramada> buscarEnDias(Estacion origen, Estacion destino, LocalDateTime referencia,
+                                              LocalDate desdeDia, LocalDate hastaDia, boolean llegarAntes) {
         // 1. Combinaciones de líneas y estaciones de transbordo posibles (sin horarios)
         boolean[] activo = recorridosActivos(desdeDia, hastaDia);
         Map<String, Integer> trenesHasta = calcularTrenesHasta(destino.getId(), activo);
@@ -290,7 +314,9 @@ public class ServicioBuscadorRutas {
         List<RutaProgramada> programadas = new ArrayList<>();
         for (int i = 0; i < candidatas.size() && i < MAX_INTENTOS && programadas.size() < MAX_CANDIDATAS; i++) {
             String k = candidatas.get(i);
-            RutaProgramada rp = programar(b.mejorPorLineas.get(k), salida, b.trenesPorLineas.get(k), k);
+            RutaProgramada rp = llegarAntes
+                    ? programarAntes(b.mejorPorLineas.get(k), referencia, b.trenesPorLineas.get(k), k)
+                    : programar(b.mejorPorLineas.get(k), referencia, b.trenesPorLineas.get(k), k);
             if (rp != null) programadas.add(rp);
         }
         if (programadas.isEmpty()) return List.of();
@@ -425,7 +451,53 @@ public class ServicioBuscadorRutas {
             }
         }
 
+        Ruta ruta = construirRuta(pasos, elegidos);
+        return new RutaProgramada(ruta, llegadaFinal, tramos, clave);
+    }
+
+    /** Elige hacia atrás los trenes más tardíos que permiten llegar antes del límite. */
+    private RutaProgramada programarAntes(List<Paso> pasos, LocalDateTime limiteLlegada, int tramos, String clave) {
+        int n = pasos.size();
+        if (n == 0) return null;
+        TrenElegido[] elegidos = new TrenElegido[n];
+        LocalDateTime noAntes = limiteLlegada.minusDays(1);
+        LocalDateTime limite = limiteLlegada;
+
+        for (int i = n - 1; i >= 0; i--) {
+            Paso p = pasos.get(i);
+            if (p.recorrido() < 0) {
+                elegidos[i] = new TrenElegido(limite.minusSeconds(p.segundos()), limite, A_PIE);
+            } else {
+                TrenElegido mismo = i < n - 1 && pasos.get(i + 1).recorrido() >= 0
+                        ? anterior(elegidos[i + 1], lineaDe(p), p.desde(), p.hasta()) : null;
+                if (mismo != null && !mismoTren(mismo, elegidos[i + 1], p.hasta())) mismo = null;
+                if (mismo != null && !mismo.salida().isBefore(noAntes)) {
+                    elegidos[i] = mismo;
+                } else {
+                    TrenElegido trenSiguiente = i + 1 < n && pasos.get(i + 1).recorrido() >= 0
+                            ? elegidos[i + 1] : null;
+                    elegidos[i] = ultimoTren(lineaDe(p), p.desde(), p.hasta(), noAntes, limite,
+                            trenSiguiente, p.hasta());
+                    if (elegidos[i] == null) return null;
+                }
+            }
+            limite = elegidos[i].salida();
+        }
+
+        for (int i = 1; i < n; i++) {
+            long esperaSegundos = Duration.between(elegidos[i - 1].llegada(), elegidos[i].salida()).getSeconds();
+            if (esperaSegundos < 0 || esperaSegundos > MAX_ESPERA_MINUTOS * 60L) return null;
+        }
+        LocalDateTime llegada = elegidos[n - 1].llegada();
+        if (llegada.isAfter(limiteLlegada)) return null;
+
+        Ruta ruta = construirRuta(pasos, elegidos);
+        return new RutaProgramada(ruta, llegada, tramos, clave);
+    }
+
+    private Ruta construirRuta(List<Paso> pasos, TrenElegido[] elegidos) {
         Ruta ruta = new Ruta();
+        int n = pasos.size();
         // US-034: estaciones por las que pasa el viaje, para el precio por zonas (un solo billete)
         java.util.Set<String> estacionesEnZonas = new java.util.LinkedHashSet<>();
         boolean usaZonaVerde = false;
@@ -457,7 +529,7 @@ public class ServicioBuscadorRutas {
             // El precio es de la ruta entera (un billete por zonas), no de cada tramo: ver arriba
             ruta.agregarTramo(new Tramo(desde, hasta, linea, sal, elegidos[i].llegada(), 0));
         }
-        return new RutaProgramada(ruta, llegadaFinal, tramos, clave);
+        return ruta;
     }
 
     /** Viaje siguiente (desplazamiento +1) o anterior (-1) del mismo bloque, o null. */
