@@ -168,6 +168,33 @@ class RutasControllerIntegrationTest {
         assertEquals(salida, servicioRutas.ultimaSalida);
     }
 
+    @Test
+    void endpointRutasPasaElLimiteAlServicioCuandoElModoEsLlegada() throws Exception {
+        LocalDateTime limite = LocalDateTime.of(2026, 10, 26, 8, 30);
+
+        http.perform(get("/api/rutas")
+                .param("origen", "Atocha")
+                .param("destino", "Chamartín")
+                .param("salida", "2026-10-26T08:30:00")
+                .param("modo", "llegada"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        assertEquals(atocha, servicioRutas.ultimoOrigen);
+        assertEquals(chamartin, servicioRutas.ultimoDestino);
+        assertEquals(limite, servicioRutas.ultimaSalida);
+        assertEquals(true, servicioRutas.ultimaBusquedaLlegada);
+    }
+
+    @Test
+    void endpointRutasRechazaModoHorarioDesconocido() throws Exception {
+        http.perform(get("/api/rutas")
+                .param("origen", "Atocha")
+                .param("destino", "Chamartín")
+                .param("modo", "aleatorio"))
+                .andExpect(status().isBadRequest());
+    }
+
     /** La petición HTTP recorre también el algoritmo real y devuelve una ruta con trenes de prueba. */
     @Test
     void endpointRutasEncuentraUnTrenDirectoDePrincipioAFin() throws Exception {
@@ -299,6 +326,7 @@ class RutasControllerIntegrationTest {
         private Estacion ultimoOrigen;
         private Estacion ultimoDestino;
         private LocalDateTime ultimaSalida;
+        private boolean ultimaBusquedaLlegada;
 
         private ServicioRutasDePrueba(RedTransporte red) {
             super(red);
@@ -309,6 +337,16 @@ class RutasControllerIntegrationTest {
             ultimoOrigen = origen;
             ultimoDestino = destino;
             ultimaSalida = salida;
+            ultimaBusquedaLlegada = false;
+            return List.of();
+        }
+
+        @Override
+        public List<Ruta> buscarRutasLlegadaAntes(Estacion origen, Estacion destino, LocalDateTime limiteLlegada) {
+            ultimoOrigen = origen;
+            ultimoDestino = destino;
+            ultimaSalida = limiteLlegada;
+            ultimaBusquedaLlegada = true;
             return List.of();
         }
     }
