@@ -256,7 +256,7 @@
                             <label for="origen" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Estación de Origen</label>
                             <div class="relative">
                                 <i class="fa-solid fa-circle-dot text-emerald-600 text-xs absolute left-3.5 top-3.5"></i>
-                                <input type="text" id="origen" value="Atocha" required autocomplete="off" role="combobox"
+                                <input type="text" id="origen" placeholder="Ej: Atocha" required autocomplete="off" role="combobox"
                                     aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="origenSugerencias"
                                     class="w-full pl-9 pr-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
                                 <div id="origenSugerencias" role="listbox" aria-label="Sugerencias de estación de origen"
@@ -275,7 +275,7 @@
                             <label for="destino" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Estación de Destino</label>
                             <div class="relative">
                                 <i class="fa-solid fa-location-dot text-[#E2001A] text-xs absolute left-3.5 top-3.5"></i>
-                                <input type="text" id="destino" value="alcala" required autocomplete="off" role="combobox"
+                                <input type="text" id="destino" placeholder="Ej: Alcalá de Henares" required autocomplete="off" role="combobox"
                                     aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="destinoSugerencias"
                                     class="w-full pl-9 pr-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
                                 <div id="destinoSugerencias" role="listbox" aria-label="Sugerencias de estación de destino"
@@ -1683,12 +1683,14 @@
                     if (estOrig.length === 0) throw new Error(`No existe la estación de origen: ${origen}`);
                     if (estDest.length === 0) throw new Error(`No existe la estación de destino: ${destino}`);
 
-                    if (estOrig.length > 1 && !estOrig.some(e => e.nombre.toLowerCase() === origen.toLowerCase())) {
+                    // Se comparan sin tildes ni mayúsculas, igual que el backend: "alcala de henares"
+                    // es el nombre exacto de "Alcalá de Henares" y no debe tratarse como ambiguo.
+                    if (estOrig.length > 1 && !estOrig.some(e => sinTildes(e.nombre) === sinTildes(origen))) {
                         mostrarAmbiguedad('Origen', origen, estOrig);
                         return;
                     }
 
-                    if (estDest.length > 1 && !estDest.some(e => e.nombre.toLowerCase() === destino.toLowerCase())) {
+                    if (estDest.length > 1 && !estDest.some(e => sinTildes(e.nombre) === sinTildes(destino))) {
                         mostrarAmbiguedad('Destino', destino, estDest);
                         return;
                     }
