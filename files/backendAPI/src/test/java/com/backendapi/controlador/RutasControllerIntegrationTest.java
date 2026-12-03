@@ -308,7 +308,42 @@ class RutasControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].tramos.length()").value(1))
-                .andExpect(jsonPath("$[0].tramos[0].linea.shortName").value("C1"));
+                .andExpect(jsonPath("$[0].tramos[0].linea.shortName").value("C1"))
+                // US-022: datos que la web necesita para pintar cada tramo y comparar alternativas
+                .andExpect(jsonPath("$[0].tramos[0].sentido").value("Chamartín"))
+                .andExpect(jsonPath("$[0].tramos[0].tiempoReal").value(false))
+                .andExpect(jsonPath("$[0].tramos[0].tramoAPie").value(false))
+                .andExpect(jsonPath("$[0].tramos[0].paradasIntermedias").isEmpty())
+                .andExpect(jsonPath("$[0].minutosAPie").value(0))
+                .andExpect(jsonPath("$[0].ultimaActualizacionTiempoReal").doesNotExist());
+    }
+
+    /** US-022: si no hay ruta, el endpoint del motivo explica por qué con los mismos parámetros. */
+    @Test
+    void endpointMotivoSinRutaExplicaPorQueNoHayRuta() throws Exception {
+        http.perform(get("/api/rutas/motivo-sin-ruta")
+                .param("origen", "Atocha")
+                .param("destino", "San Blas")
+                .param("salida", "2026-10-26T07:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivo").value("SIN_CONEXION"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+
+        http.perform(get("/api/rutas/motivo-sin-ruta")
+                .param("origen", "Atocha")
+                .param("destino", "Chamartín")
+                .param("salida", "2026-10-26T23:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivo").value("SIN_TRENES_A_ESA_HORA"));
+    }
+
+    /** US-022: una estación que no existe en el motivo sin ruta responde 404, como en /rutas. */
+    @Test
+    void endpointMotivoSinRutaConEstacionInexistenteRespondeNotFound() throws Exception {
+        http.perform(get("/api/rutas/motivo-sin-ruta")
+                .param("origen", "Atocha")
+                .param("destino", "Xyzzy"))
+                .andExpect(status().isNotFound());
     }
     /** Una fecha mal formada debe producir HTTP 400 antes de buscar la ruta. */
     @Test

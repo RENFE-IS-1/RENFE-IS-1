@@ -191,18 +191,8 @@ public class RedTransporte {
     }
 
     private int getRetrasoTiempoReal(String tripId, String stopId, LocalDate fechaServicio, boolean llegada) {
-        if (!hayRetrasosTiempoReal(fechaServicio) || tripId == null || stopId == null) return 0;
-        Map<String, List<RetrasoParada>> porViaje = retrasosPorFecha.get(fechaServicio);
-        List<RetrasoParada> datos = porViaje.get(tripId);
-        if (datos == null) {
-            for (Map.Entry<String, List<RetrasoParada>> entrada : porViaje.entrySet()) {
-                String clave = entrada.getKey();
-                if (clave.endsWith(tripId) || clave.contains(tripId) || tripId.contains(clave)) {
-                    datos = entrada.getValue();
-                    break;
-                }
-            }
-        }
+        if (stopId == null) return 0;
+        List<RetrasoParada> datos = datosTiempoRealDeViaje(tripId, fechaServicio);
         if (datos == null || datos.isEmpty()) return 0;
 
         List<ParadaHorario> paradas = new ArrayList<>(getRutaDeViaje(tripId));
@@ -303,6 +293,34 @@ public class RedTransporte {
     public boolean tieneTiempoReal(String tripId) {
         List<RetrasoParada> datos = datosTiempoRealDeViaje(tripId);
         return datos != null && !datos.isEmpty();
+    }
+
+    /**
+     * US-022: igual que {@link #tieneTiempoReal(String)} pero para un día de servicio concreto. Lo
+     * necesita el buscador de rutas, que puede proponer trenes de mañana o de pasada la medianoche.
+     */
+    public boolean tieneTiempoReal(String tripId, LocalDate fechaServicio) {
+        List<RetrasoParada> datos = datosTiempoRealDeViaje(tripId, fechaServicio);
+        return datos != null && !datos.isEmpty();
+    }
+
+    /**
+     * Datos de tiempo real de un viaje para un día de servicio, o null si no hay. Busca el trip_id
+     * exacto y, si no está, uno que lo contenga o esté contenido en él. Lo comparten el cálculo de
+     * retrasos por fecha y {@link #tieneTiempoReal(String, LocalDate)}.
+     */
+    private List<RetrasoParada> datosTiempoRealDeViaje(String tripId, LocalDate fechaServicio) {
+        if (tripId == null || !hayRetrasosTiempoReal(fechaServicio)) return null;
+        Map<String, List<RetrasoParada>> porViaje = retrasosPorFecha.get(fechaServicio);
+        List<RetrasoParada> datos = porViaje.get(tripId);
+        if (datos != null) return datos;
+        for (Map.Entry<String, List<RetrasoParada>> entrada : porViaje.entrySet()) {
+            String clave = entrada.getKey();
+            if (clave.endsWith(tripId) || clave.contains(tripId) || tripId.contains(clave)) {
+                return entrada.getValue();
+            }
+        }
+        return null;
     }
 
     /**

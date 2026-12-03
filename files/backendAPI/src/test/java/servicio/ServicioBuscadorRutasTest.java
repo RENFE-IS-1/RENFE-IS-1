@@ -1,6 +1,7 @@
 package servicio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import modelo.Estacion;
 import modelo.Linea;
+import modelo.MotivoSinRuta;
 import modelo.ParadaHorario;
 import modelo.RetrasoParada;
 import modelo.ServicioCalendario;
@@ -312,6 +314,114 @@ class ServicioBuscadorRutasTest {
         assertTrue(buscador.buscarRutas(red.getEstacion("A"), red.getEstacion("B"),
                 LocalDateTime.of(2026, 10, 27, 7, 0)).isEmpty());
     }
+    /** US-022: cada tramo en tren dice hacia dónde va el tren y por qué estaciones pasa antes de bajarse. */
+    @Test
+    void tramoIncluyeSentidoYParadasIntermediasConSuHora() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40.0, -3.0));
+        red.addEstacion(new Estacion("M", "Intermedia", 40.1, -3.1));
+        red.addEstacion(new Estacion("B", "Destino", 40.2, -3.2));
+        red.addEstacion(new Estacion("Z", "Final de línea", 40.3, -3.3));
+        red.addLinea(new Linea("1001", "C1", "Prueba", "000000"));
+        red.addViaje(new Viaje("T1", "1001", "SVC"));
+        LocalDate lunes = LocalDate.of(2026, 10, 26);
+        boolean[] dias = new boolean[7];
+        dias[0] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, lunes, lunes));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 600, 8 * 3600 + 660, "M", 2));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 1200, 8 * 3600 + 1200, "B", 3));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 1800, 8 * 3600 + 1800, "Z", 4));
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 7, 0));
+
+        assertEquals(1, rutas.size());
+        var tramo = rutas.get(0).getTramos().get(0);
+        assertEquals("Final de línea", tramo.getSentido());
+        assertEquals(1, tramo.getParadasIntermedias().size());
+        assertEquals("Intermedia", tramo.getParadasIntermedias().get(0).nombre());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 10), tramo.getParadasIntermedias().get(0).hora());
+        assertFalse(tramo.isTiempoReal());
+        assertFalse(rutas.get(0).isTiempoReal());
+    }
+
+    /** US-022: un tramo con datos de Renfe para ese día se marca como tiempo real; sin ellos, como previsto. */
+    @Test
+    void tramoSeMarcaComoTiempoRealSoloSiRenfeTraeDatosDeEseTren() {
+        RedTransporte red = crearRedDirecta();
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of("OTRO", List.of(
+                new RetrasoParada("A", 1, null, null, 60)))));
+        red.setHorariosTiempoRealActivos(true);
+        ServicioBuscadorRutas buscador = new ServicioBuscadorRutas(red);
+        LocalDateTime salida = LocalDateTime.of(2026, 10, 26, 7, 0);
+
+        assertFalse(buscador.buscarRutas(red.getEstacion("A"), red.getEstacion("B"), salida)
+                .get(0).getTramos().get(0).isTiempoReal());
+
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of("T1", List.of(
+                new RetrasoParada("A", 1, null, null, 60)))));
+        var ruta = buscador.buscarRutas(red.getEstacion("A"), red.getEstacion("B"), salida).get(0);
+        assertTrue(ruta.getTramos().get(0).isTiempoReal());
+        assertTrue(ruta.isTiempoReal());
+    }
+
+    /** US-022: el transbordo a pie es un tramo propio y sus minutos se suman en la ruta. */
+    @Test
+    void rutaSumaLosMinutosAPieDeSusTransbordos() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40.0, -3.0));
+        red.addEstacion(new Estacion("X", "Andén de llegada", 40.1, -3.1));
+        red.addEstacion(new Estacion("Y", "Andén de salida", 40.1, -3.1));
+        red.addEstacion(new Estacion("C", "Destino", 40.2, -3.2));
+        red.addLinea(new Linea("1001", "C1", "Primera", "000000"));
+        red.addLinea(new Linea("1002", "C2", "Segunda", "000000"));
+        red.addViaje(new Viaje("T1", "1001", "SVC"));
+        red.addViaje(new Viaje("T2", "1002", "SVC"));
+        LocalDate lunes = LocalDate.of(2026, 10, 26);
+        boolean[] dias = new boolean[7];
+        dias[0] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, lunes, lunes));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 20 * 60, 8 * 3600 + 20 * 60, "X", 2));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 30 * 60, 8 * 3600 + 30 * 60, "Y", 1));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 50 * 60, 8 * 3600 + 50 * 60, "C", 2));
+        red.addTransbordo(new Transbordo("X", "Y", 2, 240));
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("C"),
+                LocalDateTime.of(2026, 10, 26, 7, 0));
+
+        assertEquals(1, rutas.size());
+        var tramos = rutas.get(0).getTramos();
+        assertEquals(3, tramos.size());
+        assertTrue(tramos.get(1).isTramoAPie());
+        assertEquals(null, tramos.get(1).getSentido());
+        assertEquals(4, rutas.get(0).getMinutosAPie());
+        assertEquals(1, rutas.get(0).getNumeroTransbordos());
+    }
+
+    /** US-022: sin ruta, el buscador explica el motivo para que la web proponga qué hacer. */
+    @Test
+    void explicaElMotivoCuandoNoHayRuta() {
+        RedTransporte red = crearRedDirecta();
+        red.addEstacion(new Estacion("AISLADA", "Sin trenes", 41.0, -4.0));
+        ServicioBuscadorRutas buscador = new ServicioBuscadorRutas(red);
+        Estacion a = red.getEstacion("A");
+        Estacion b = red.getEstacion("B");
+
+        assertEquals(MotivoSinRuta.MISMA_ESTACION,
+                buscador.motivoSinRuta(a, a, LocalDateTime.of(2026, 10, 26, 7, 0)));
+        assertEquals(MotivoSinRuta.SIN_CONEXION,
+                buscador.motivoSinRuta(a, red.getEstacion("AISLADA"), LocalDateTime.of(2026, 10, 26, 7, 0)));
+        assertEquals(MotivoSinRuta.HORARIOS_NO_VIGENTES,
+                buscador.motivoSinRuta(a, b, LocalDateTime.of(2027, 3, 1, 7, 0)));
+        assertEquals(MotivoSinRuta.SIN_SERVICIO_ESE_DIA,
+                buscador.motivoSinRuta(a, b, LocalDateTime.of(2026, 10, 27, 7, 0)));
+        assertEquals(MotivoSinRuta.SIN_TRENES_A_ESA_HORA,
+                buscador.motivoSinRuta(a, b, LocalDateTime.of(2026, 10, 26, 23, 0)));
+    }
+
     private RedTransporte crearRedDirecta() {
         RedTransporte red = new RedTransporte();
         red.addEstacion(new Estacion("A", "Origen", 40.0, -3.0));

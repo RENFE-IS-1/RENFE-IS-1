@@ -14,6 +14,7 @@ public class Ruta {
     private Double precio;
     private int zonas;
     private boolean zonaVerde;
+    private LocalDateTime ultimaActualizacionTiempoReal;
 
     public Ruta() {
         this.tramos = new ArrayList<>();
@@ -71,6 +72,27 @@ public class Ruta {
             return Duration.between(salidaRuta, llegadaRuta).plusDays(1).toMinutes();
         }
         return Duration.between(salidaRuta, llegadaRuta).toMinutes();
+    }
+
+    /** US-022: minutos que se andan en toda la ruta (suma de los tramos a pie), para compararla con otras. */
+    public long getMinutosAPie() {
+        return tramos.stream().filter(Tramo::isTramoAPie).mapToLong(Tramo::getDuracionMinutos).sum();
+    }
+
+    /** US-022: true si alguna hora de la ruta viene del tiempo real de Renfe. */
+    public boolean isTiempoReal() {
+        return tramos.stream().anyMatch(Tramo::isTiempoReal);
+    }
+
+    /** US-022: hora (de Madrid) del último dato de tiempo real usado, o null si la ruta es solo horario previsto. */
+    public LocalDateTime getUltimaActualizacionTiempoReal() { return ultimaActualizacionTiempoReal; }
+
+    /**
+     * US-022: guarda de cuándo es el dato de tiempo real. Lo pone el controlador, que sabe la hora
+     * de la última descarga de Renfe; solo se guarda si la ruta usa tiempo real.
+     */
+    public void setUltimaActualizacionTiempoReal(LocalDateTime hora) {
+        this.ultimaActualizacionTiempoReal = isTiempoReal() ? hora : null;
     }
 
     /** Cambios de tren: los tramos a pie (línea "TRANS") no cuentan como tren. */

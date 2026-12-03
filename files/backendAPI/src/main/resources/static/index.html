@@ -89,6 +89,12 @@
         .mapa-real-svg [data-estacion]:focus-visible { filter: drop-shadow(0 0 3px #E2001A); }
         .mapa-real-svg [data-estacion]:focus-visible > circle { stroke: #E2001A; stroke-width: 3; }
         .detail-station:focus-visible circle { stroke: #E2001A; stroke-width: 4; }
+        /* US-022: tramos desplegables del desglose de una ruta */
+        .tramo-ruta > summary { list-style: none; }
+        .tramo-ruta > summary::-webkit-details-marker { display: none; }
+        .tramo-ruta > summary:focus-visible { outline: 2px solid #E2001A; outline-offset: 2px; border-radius: 12px; }
+        .tramo-ruta .chevron-tramo { transition: transform .2s; }
+        .tramo-ruta[open] .chevron-tramo { transform: rotate(180deg); }
         .mapa-real-svg { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
         .mapa-lienzo { position: relative; width: 100%; max-height: 82vh; min-height: 280px; overflow: hidden; border-radius: 12px; background: #fff; cursor: grab; touch-action: pan-y; }
         .mapa-lienzo.arrastrando { cursor: grabbing; }
@@ -1709,7 +1715,7 @@
                 const rutas = await res.json();
 
                 if (!rutas || rutas.length === 0) {
-                    container.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-6 text-center font-bold text-sm">No hay rutas disponibles para este trayecto.</div>';
+                    await mostrarSinRuta(container, origen, destino, `${fecha}T${hora}:00`);
                     return;
                 }
 
@@ -1757,17 +1763,22 @@
                     const hSalida = r.fechaHoraSalida ? extraeHora(r.fechaHoraSalida) : (r.tramos && r.tramos[0] ? r.tramos[0].horaSalida : '--:--');
                     const hLlegada = r.fechaHoraLlegada ? extraeHora(r.fechaHoraLlegada) : (r.tramos && r.tramos[r.tramos.length-1] ? r.tramos[r.tramos.length-1].horaLlegada : '--:--');
 
-                    let lineasBadges = r.tramos ? r.tramos.map(t => `<span class="line-badge line-${(t.linea?.shortName || 'C1').replace(/[^a-zA-Z0-9]/g, '')} mr-1.5">${t.linea?.shortName || 'Tren'}</span>`).join('') : '';
+                    // US-022: los tramos a pie se distinguen con su icono en vez de parecer una línea más
+                    let lineasBadges = r.tramos ? r.tramos.map(t => t.tramoAPie
+                        ? '<span class="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-[10px] font-bold text-slate-600 mr-1.5"><i class="fa-solid fa-person-walking" aria-hidden="true"></i>A pie</span>'
+                        : `<span class="line-badge line-${(t.linea?.shortName || 'C1').replace(/[^a-zA-Z0-9]/g, '')} mr-1.5">${escaparHtml(t.linea?.shortName || 'Tren')}</span>`).join('') : '';
+                    const minutosAPie = r.minutosAPie || 0;
 
                     container.innerHTML += `
                         <div class="card-surface rounded-2xl p-6 ${esMejor ? 'border-red-300 ring-2 ring-red-500/15' : 'hover:border-slate-300'} transition relative space-y-4">
                             ${esMejor ? '<div class="absolute top-0 right-0 renfe-red text-white text-[10px] uppercase font-extrabold px-3.5 py-1 rounded-bl-xl rounded-tr-2xl tracking-wider shadow-xs">Opción Recomendada</div>' : ''}
                             <div class="flex flex-wrap justify-between items-center gap-3 pt-1">
-                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${avisoFechaPasada}</div>
-                                <div class="flex items-center gap-5 text-right tabular-nums">
+                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
+                                <div class="flex items-center flex-wrap gap-5 text-right tabular-nums">
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Billete sencillo</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo del billete sencillo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Cambios</span><p class="font-extrabold text-slate-800 text-sm">${transbordos}</p></div>
+                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">A pie</span><p class="font-extrabold text-slate-800 text-sm">${minutosAPie} min</p></div>
                                 </div>
                             </div>
                             <div class="bg-slate-50/90 border border-slate-100 rounded-xl p-4 flex justify-between items-center tabular-nums">
@@ -1789,7 +1800,7 @@
                             </div>
                             <div id="avisos-ruta-${idx}"></div>
                             <div class="border-t border-slate-100 pt-3 space-y-2">
-                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido</p>
+                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido <span class="normal-case font-medium tracking-normal">· pulsa un tramo para ver sus paradas</span></p>
                                 ${renderTramosDetalle(r.tramos)}
                             </div>
                         </div>
@@ -1811,10 +1822,11 @@
 
         function mostrarAmbiguedad(campo, termino, listaEstaciones) {
             const container = document.getElementById('resultsRutas');
+            // US-022: el nombre va en atributos data escapados (antes iba dentro de un onclick sin escapar)
             let botonesHtml = listaEstaciones.map(e => `
-                <button onclick="seleccionarSugerencia('${campo}', '${e.nombre}')" 
+                <button type="button" data-sugerencia-campo="${escaparHtml(campo)}" data-sugerencia-nombre="${escaparHtml(e.nombre)}"
                     class="bg-white border border-red-300 text-slate-800 hover:bg-[#E2001A] hover:text-white px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition mb-2 mr-2">
-                    <i class="fa-solid fa-location-dot mr-1.5"></i>${e.nombre}
+                    <i class="fa-solid fa-location-dot mr-1.5"></i>${escaparHtml(e.nombre)}
                 </button>
             `).join('');
 
@@ -1822,7 +1834,7 @@
                 <div class="bg-red-50/80 border border-red-200 rounded-2xl p-6 text-left space-y-3">
                     <div class="flex items-center space-x-2 text-red-700 font-bold text-sm">
                         <i class="fa-solid fa-circle-question text-lg"></i>
-                        <span>Búsqueda ambigua en el campo ${campo} ("${termino}")</span>
+                        <span>Búsqueda ambigua en el campo ${escaparHtml(campo)} ("${escaparHtml(termino)}")</span>
                     </div>
                     <p class="text-xs text-slate-600">Selecciona la estación exacta a la que deseas viajar:</p>
                     <div class="flex flex-wrap pt-1">${botonesHtml}</div>
@@ -1839,29 +1851,232 @@
             buscarRutas();
         }
 
+        // US-022: desglose de una alternativa. Cada tramo es un <details>: cerrado se ve el resumen
+        // (línea, sentido, horas y si es tiempo real) y al pulsarlo se abren sus paradas, sin perder
+        // de vista el resto de la ruta. Entre dos tramos se indica el cambio y la espera.
         function renderTramosDetalle(tramos) {
             if (!tramos || tramos.length === 0) return '';
-            return tramos.map(t => {
-                const linea = t.linea ? t.linea.shortName : 'Tren';
-                const orig = t.origen ? t.origen.nombre : 'Origen';
-                const dest = t.destino ? t.destino.nombre : 'Destino';
-                const sal = t.horaSalida ? t.horaSalida.substring(0,5) : '--:--';
-                const lleg = t.horaLlegada ? t.horaLlegada.substring(0,5) : '--:--';
-                const dur = t.duracionMinutos || 0;
-
-                return `
-                    <div class="bg-slate-50/70 p-2.5 rounded-xl flex items-center justify-between text-xs border border-slate-100/80">
-                        <div class="flex items-center space-x-2.5">
-                            <span class="line-badge line-${linea.replace(/[^a-zA-Z0-9]/g, '')} text-[10px]">${linea}</span>
-                            <span class="text-slate-700"><strong>${orig}</strong> ➔ <strong>${dest}</strong></span>
-                        </div>
-                        <div class="text-slate-500 font-semibold tabular-nums">
-                            ${sal} - ${lleg} (${dur} min)
-                        </div>
-                    </div>
-                `;
+            return tramos.map((t, i) => {
+                const cambio = i > 0 ? htmlCambioEntreTramos(tramos[i - 1], t) : '';
+                return cambio + (t.tramoAPie ? htmlTramoAPie(t) : htmlTramoTren(t));
             }).join('');
         }
+
+        // US-022: hora HH:MM de un tramo, con la fecha completa si la hay y si no con la hora suelta.
+        function horaDeTramo(fechaHora, horaSuelta) {
+            if (fechaHora) return escaparHtml(extraeHora(fechaHora));
+            return horaSuelta ? escaparHtml(String(horaSuelta).substring(0, 5)) : '--:--';
+        }
+
+        // US-022: minutos entre dos fechas ISO del backend (las dos en hora de Madrid), o null.
+        function minutosEntre(desdeIso, hastaIso) {
+            if (!desdeIso || !hastaIso) return null;
+            const ms = new Date(hastaIso) - new Date(desdeIso);
+            return isNaN(ms) ? null : Math.round(ms / 60000);
+        }
+
+        // US-022: etiqueta que dice si las horas de un tramo son del tiempo real o del horario previsto.
+        function etiquetaTiempoReal(tiempoReal) {
+            return tiempoReal
+                ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>Tiempo real</span>'
+                : '<span class="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600"><i class="fa-regular fa-clock" aria-hidden="true"></i>Horario previsto</span>';
+        }
+
+        // US-022: etiqueta de la alternativa entera, con la hora del último dato de tiempo real.
+        function htmlEstadoDatosRuta(ruta) {
+            if (!ruta.tiempoReal) return etiquetaTiempoReal(false);
+            const hora = ruta.ultimaActualizacionTiempoReal
+                ? ` · datos de las ${horaCortaDetalle(ruta.ultimaActualizacionTiempoReal)}` : '';
+            return `<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>Tiempo real${hora}</span>`;
+        }
+
+        // US-022: aviso de transbordo entre dos tramos (dónde se cambia y cuánto se espera). Si el
+        // siguiente tramo es a pie no hace falta: el propio tramo a pie ya lo explica.
+        function htmlCambioEntreTramos(anterior, siguiente) {
+            if (siguiente.tramoAPie) return '';
+            const espera = minutosEntre(anterior.fechaHoraLlegada, siguiente.fechaHoraSalida);
+            const estacion = escaparHtml(siguiente.origen?.nombre || 'la estación');
+            const textoEspera = espera === null ? '' : ` · espera ${Math.max(0, espera)} min`;
+            if (anterior.tramoAPie && !espera) return '';
+            const texto = anterior.tramoAPie
+                ? `Espera en ${estacion}${textoEspera}`
+                : `Transbordo en ${estacion}${textoEspera}`;
+            return `<div class="flex items-center gap-2 pl-3 text-[11px] font-semibold text-amber-700"><i class="fa-solid fa-right-left" aria-hidden="true"></i>${texto}</div>`;
+        }
+
+        // US-022: lista de paradas de un tramo (subida, intermedias y bajada), cada una con su hora y
+        // un botón para verla en el mapa.
+        function htmlParadasTramo(paradas) {
+            return `<ol class="px-3 pb-3 pt-2 space-y-1.5 border-t border-slate-100">${paradas.map(p => `
+                <li class="flex items-start gap-2">
+                    <span class="tabular-nums font-semibold text-slate-500 w-10 shrink-0">${horaDeTramo(p.hora)}</span>
+                    <span class="flex-1 min-w-0">
+                        <span class="text-slate-700 ${p.tipo ? 'font-bold' : ''} break-words">${escaparHtml(p.nombre || p.id || '')}</span>
+                        ${p.tipo ? `<span class="block text-[10px] uppercase font-bold text-slate-400">${p.tipo}</span>` : ''}
+                    </span>
+                    ${p.id ? `<button type="button" data-estacion-ruta="${escaparHtml(p.id)}" class="shrink-0 text-[11px] font-semibold text-[#E2001A] hover:underline focus-visible:outline-2 focus-visible:outline-[#E2001A] rounded">Ver en el mapa</button>` : ''}
+                </li>`).join('')}
+            </ol>`;
+        }
+
+        // US-022: tramo en tren: línea, origen ➔ destino, dirección del tren, horas, tiempo real y
+        // (al desplegarlo) las paradas.
+        function htmlTramoTren(t) {
+            const linea = t.linea?.shortName || 'Tren';
+            const orig = t.origen?.nombre || 'Origen';
+            const dest = t.destino?.nombre || 'Destino';
+            const intermedias = t.paradasIntermedias || [];
+            const paradas = [
+                { id: t.origen?.id, nombre: orig, hora: t.fechaHoraSalida, tipo: 'Subida' },
+                ...intermedias.map(p => ({ id: p.id, nombre: p.nombre, hora: p.hora })),
+                { id: t.destino?.id, nombre: dest, hora: t.fechaHoraLlegada, tipo: 'Bajada' }
+            ];
+            const textoParadas = intermedias.length === 0 ? 'Sin paradas intermedias'
+                : `${intermedias.length} ${intermedias.length === 1 ? 'parada' : 'paradas'}`;
+            return `
+                <details class="tramo-ruta bg-slate-50/70 rounded-xl text-xs border border-slate-100/80">
+                    <summary class="p-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <i class="fa-solid fa-train text-slate-500" aria-hidden="true"></i>
+                            <span class="line-badge line-${linea.replace(/[^a-zA-Z0-9]/g, '')} text-[10px]">${escaparHtml(linea)}</span>
+                            <span class="text-slate-700 min-w-0"><strong>${escaparHtml(orig)}</strong> ➔ <strong>${escaparHtml(dest)}</strong>
+                                ${t.sentido ? `<span class="block text-[11px] text-slate-500">Dirección ${escaparHtml(t.sentido)}</span>` : ''}
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-slate-500 font-semibold tabular-nums">
+                            ${etiquetaTiempoReal(t.tiempoReal)}
+                            <span>${horaDeTramo(t.fechaHoraSalida, t.horaSalida)} - ${horaDeTramo(t.fechaHoraLlegada, t.horaLlegada)} (${t.duracionMinutos || 0} min)</span>
+                            <span class="text-[11px] text-slate-400">${textoParadas}</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] chevron-tramo" aria-hidden="true"></i>
+                        </div>
+                    </summary>
+                    ${htmlParadasTramo(paradas)}
+                </details>`;
+        }
+
+        // US-022: tramo a pie, con otro icono y borde discontinuo para que no se confunda con un tren.
+        function htmlTramoAPie(t) {
+            const orig = t.origen?.nombre || 'Origen';
+            const dest = t.destino?.nombre || 'Destino';
+            const paradas = [
+                { id: t.origen?.id, nombre: orig, hora: t.fechaHoraSalida, tipo: 'Desde' },
+                { id: t.destino?.id, nombre: dest, hora: t.fechaHoraLlegada, tipo: 'Hasta' }
+            ];
+            return `
+                <details class="tramo-ruta tramo-a-pie bg-white rounded-xl text-xs border border-dashed border-slate-300">
+                    <summary class="p-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <i class="fa-solid fa-person-walking text-slate-600" aria-hidden="true"></i>
+                            <span class="font-bold text-slate-700 whitespace-nowrap">A pie</span>
+                            <span class="text-slate-600 min-w-0">de <strong>${escaparHtml(orig)}</strong> a <strong>${escaparHtml(dest)}</strong></span>
+                        </div>
+                        <div class="flex items-center gap-2 text-slate-500 font-semibold tabular-nums">
+                            <span>${horaDeTramo(t.fechaHoraSalida, t.horaSalida)} - ${horaDeTramo(t.fechaHoraLlegada, t.horaLlegada)} (${t.duracionMinutos || 0} min andando)</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] chevron-tramo" aria-hidden="true"></i>
+                        </div>
+                    </summary>
+                    ${htmlParadasTramo(paradas)}
+                </details>`;
+        }
+
+        // US-022: acciones que se proponen según el motivo por el que no hay ruta.
+        const ACCIONES_SIN_RUTA = {
+            MISMA_ESTACION: ['cambiar-estaciones'],
+            SIN_CONEXION: ['cambiar-estaciones'],
+            HORARIOS_NO_VIGENTES: ['hoy', 'cambiar-estaciones'],
+            SIN_SERVICIO_ESE_DIA: ['dia-siguiente', 'intercambiar'],
+            SIN_TRENES_A_ESA_HORA: ['mas-tarde', 'primer-tren', 'intercambiar']
+        };
+        const TEXTO_ACCIONES_SIN_RUTA = {
+            'mas-tarde': '<i class="fa-solid fa-clock-rotate-left fa-flip-horizontal" aria-hidden="true"></i> Buscar 1 hora más tarde',
+            'primer-tren': '<i class="fa-solid fa-sun" aria-hidden="true"></i> Buscar desde las 06:00',
+            'dia-siguiente': '<i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Buscar el día siguiente',
+            'hoy': '<i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Buscar hoy ahora',
+            'intercambiar': '<i class="fa-solid fa-right-left" aria-hidden="true"></i> Intercambiar origen y destino',
+            'cambiar-estaciones': '<i class="fa-solid fa-pen" aria-hidden="true"></i> Cambiar estaciones'
+        };
+
+        // US-022, criterio 7: cuando no hay ruta pregunta al backend el motivo y lo enseña con
+        // acciones para seguir (cambiar la hora o el día, intercambiar origen y destino...).
+        async function mostrarSinRuta(container, origen, destino, salida) {
+            let motivo = null;
+            let mensaje = 'No hay rutas disponibles para este trayecto.';
+            try {
+                const res = await fetch(`/api/rutas/motivo-sin-ruta?${new URLSearchParams({ origen, destino, salida })}`);
+                if (res.ok) {
+                    const datos = await res.json();
+                    motivo = datos.motivo;
+                    if (datos.mensaje) mensaje = datos.mensaje;
+                }
+            } catch (_) { /* se queda el mensaje genérico */ }
+            const acciones = ACCIONES_SIN_RUTA[motivo] || ['mas-tarde', 'intercambiar', 'cambiar-estaciones'];
+            container.innerHTML = `
+                <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-6 space-y-4" role="status">
+                    <div class="flex items-start gap-3">
+                        <i class="fa-solid fa-route text-xl text-amber-600 mt-0.5" aria-hidden="true"></i>
+                        <div>
+                            <p class="font-bold text-sm">No hay rutas para este trayecto</p>
+                            <p class="text-sm mt-1">${escaparHtml(mensaje)}</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        ${acciones.map(a => `<button type="button" data-ruta-accion="${a}" class="inline-flex items-center gap-1.5 bg-white border border-amber-300 hover:border-[#E2001A] hover:text-[#E2001A] px-3 py-2 rounded-xl text-xs font-bold transition">${TEXTO_ACCIONES_SIN_RUTA[a]}</button>`).join('')}
+                    </div>
+                </div>`;
+        }
+
+        // US-022: cambia la fecha y hora del formulario sumando minutos (pasa de día si hace falta).
+        function moverFechaHoraRuta(minutos, horaFija = null) {
+            const fechaInput = document.getElementById('fechaRuta');
+            const horaInput = document.getElementById('horaRuta');
+            const base = new Date(`${fechaInput.value}T${horaFija || horaInput.value}:00`);
+            if (isNaN(base)) return;
+            base.setMinutes(base.getMinutes() + minutos);
+            const dos = n => String(n).padStart(2, '0');
+            fechaInput.value = `${base.getFullYear()}-${dos(base.getMonth() + 1)}-${dos(base.getDate())}`;
+            horaInput.value = `${dos(base.getHours())}:${dos(base.getMinutes())}`;
+        }
+
+        // US-022: ejecuta una de las acciones propuestas cuando no hay ruta y vuelve a buscar.
+        function ejecutarAccionSinRuta(accion) {
+            const origenInput = document.getElementById('origen');
+            const destinoInput = document.getElementById('destino');
+            const horaActual = document.getElementById('horaRuta').value;
+            switch (accion) {
+                case 'mas-tarde': moverFechaHoraRuta(60); break;
+                case 'primer-tren': moverFechaHoraRuta(horaActual < '06:00' ? 0 : 24 * 60, '06:00'); break;
+                case 'dia-siguiente': moverFechaHoraRuta(24 * 60); break;
+                case 'hoy': {
+                    const ahora = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+                    document.getElementById('fechaRuta').value = fechaActualRutaMadrid();
+                    document.getElementById('horaRuta').value = ahora;
+                    break;
+                }
+                case 'intercambiar': {
+                    const aux = origenInput.value;
+                    origenInput.value = destinoInput.value;
+                    destinoInput.value = aux;
+                    break;
+                }
+                case 'cambiar-estaciones':
+                    origenInput.focus();
+                    origenInput.select();
+                    return;
+                default: return;
+            }
+            buscarRutas();
+        }
+
+        // US-022: un solo manejador para los botones que se pintan en los resultados de rutas
+        // ("Ver en el mapa", sugerencias de estación y acciones sin ruta), sin onclick en el HTML.
+        document.addEventListener('click', evento => {
+            const mapa = evento.target.closest('[data-estacion-ruta]');
+            if (mapa) { abrirEstacionEnMapa(mapa.dataset.estacionRuta); return; }
+            const sugerencia = evento.target.closest('[data-sugerencia-nombre]');
+            if (sugerencia) { seleccionarSugerencia(sugerencia.dataset.sugerenciaCampo, sugerencia.dataset.sugerenciaNombre); return; }
+            const accion = evento.target.closest('[data-ruta-accion]');
+            if (accion) ejecutarAccionSinRuta(accion.dataset.rutaAccion);
+        });
 
         // ===== US-025: detalle de estación y próximas llegadas =====
 

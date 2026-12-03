@@ -8,6 +8,7 @@ import modelo.Estacion;
 import modelo.Llegada;
 import modelo.LlegadaDTO;
 import modelo.MotivoSinLlegadas;
+import modelo.MotivoSinRuta;
 import modelo.Ruta;
 import repositorio.RedTransporte;
 import servicio.ComparadoresRuta;
@@ -304,6 +305,9 @@ public class RutasController {
         if (encontradas.isEmpty()) {
             return encontradas;
         }
+        // US-022: cada ruta con tiempo real dice de cuándo es ese dato
+        LocalDateTime ultimaDescarga = consultaLlegadas.horaUltimaDescargaTiempoReal();
+        encontradas.forEach(r -> r.setUltimaActualizacionTiempoReal(ultimaDescarga));
 
         Comparator<Ruta> comp = switch (criterio.toLowerCase()) {
             case "precio" -> ComparadoresRuta.POR_PRECIO;
@@ -312,6 +316,25 @@ public class RutasController {
         };
 
         return comparadorRutas.ordenarRutas(encontradas, comp);
+    }
+
+    /** US-022: respuesta cuando no hay ruta: el motivo (para que la web elija qué proponer) y el texto. */
+    public record SinRuta(MotivoSinRuta motivo, String mensaje) {}
+
+    /**
+     * US-022, criterio 7: por qué {@code /rutas} no ha devuelto ninguna ruta con esos mismos
+     * parámetros. La web lo llama solo cuando la lista llega vacía, así {@code /rutas} sigue
+     * devolviendo una lista como antes.
+     */
+    @GetMapping("/rutas/motivo-sin-ruta")
+    public SinRuta motivoSinRuta(
+            @RequestParam(name = "origen") String origen,
+            @RequestParam(name = "destino") String destino,
+            @RequestParam(name = "salida", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime salida) {
+        MotivoSinRuta motivo = buscadorRutas.motivoSinRuta(estacion(origen), estacion(destino),
+                salida != null ? salida : ahora());
+        return new SinRuta(motivo, motivo.getMensaje());
     }
 
     private Estacion estacion(String texto) {
