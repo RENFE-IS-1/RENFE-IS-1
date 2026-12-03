@@ -400,7 +400,7 @@
 
                         <button type="submit" class="w-full renfe-red text-white font-bold py-3 rounded-xl shadow-lg shadow-red-600/20 transition flex items-center justify-center gap-2">
                             <i class="fa-solid fa-display text-xs"></i>
-                            Ver Panel de Llegadas
+                            Ver estación y llegadas
                         </button>
                     </form>
                 </div>
@@ -1178,7 +1178,7 @@
             } else {
                 contFav.innerHTML = sesionUsuario.favoritas.map(f => `
                     <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                        <button type="button" onclick="cerrarModalUsuario(); seleccionarEstacionYConsultar('${escaparHtml(f.nombreEstacion)}')"
+                        <button type="button" onclick="cerrarModalUsuario(); seleccionarEstacionYConsultar('${escaparHtml(f.nombreEstacion)}', '${escaparHtml(f.stopId)}')"
                             class="font-bold text-slate-800 hover:text-[#E2001A] text-left flex items-center gap-2">
                             <i class="fa-solid fa-location-dot text-[#E2001A]"></i>
                             ${escaparHtml(f.nombreEstacion)}
@@ -1846,92 +1846,342 @@
             }).join('');
         }
 
+        // ===== US-025: detalle de estación y próximas llegadas =====
+
+        // Estación que se está mostrando (código), para poder actualizarla con el botón.
+        let estacionDetalleActual = null;
+        // Momento (ms) de la última actualización manual: el botón se bloquea unos segundos después
+        // para no lanzar demasiadas consultas seguidas (cuestión pendiente de la HU).
+        let ultimaActualizacionManualDetalle = 0;
+        const SEGUNDOS_ENTRE_ACTUALIZACIONES_DETALLE = 10;
+
+        // Pantalla de carga del panel de la estación.
+        function htmlCargandoDetalleEstacion(texto) {
+            return `<div class="card-surface rounded-2xl p-12 text-center text-slate-500"><i class="fa-solid fa-spinner fa-spin text-3xl text-[#E2001A] mb-3"></i><p class="text-sm font-medium">${escaparHtml(texto)}</p></div>`;
+        }
+
+        // Mensaje de fallo técnico (servidor caído, error 500, sin conexión), con botón para reintentar.
+        // Lo necesitamos para distinguir un fallo de la aplicación de "no hay trenes" (criterio 7).
+        function htmlErrorTecnicoLlegadas(detalle, reintentar) {
+            return `<div class="bg-red-50 border border-red-200 text-red-800 p-6 rounded-2xl text-sm" role="alert">
+                <p class="font-bold mb-1"><i class="fa-solid fa-plug-circle-exclamation mr-2"></i>No se han podido consultar las llegadas por un problema técnico</p>
+                <p class="text-red-700">${escaparHtml(detalle)} No significa que no haya trenes: inténtalo de nuevo en unos segundos.</p>
+                <button type="button" onclick="${reintentar}" class="mt-3 text-xs bg-white hover:bg-red-100 border border-red-200 text-red-700 px-3 py-1.5 rounded-lg font-bold transition">
+                    <i class="fa-solid fa-rotate-right mr-1"></i>Reintentar</button>
+            </div>`;
+        }
+
+        // Busca la estación escrita en el formulario y abre su detalle. Si el nombre coincide con
+        // varias estaciones no elige una al azar: enseña las opciones para que el viajero escoja.
         async function buscarLlegadas() {
-            const estacionInput = document.getElementById('estacionLlegadas').value.trim();
+            const texto = document.getElementById('estacionLlegadas').value.trim();
+            const container = document.getElementById('resultsLlegadas');
+            if (!texto) return;
+            container.innerHTML = htmlCargandoDetalleEstacion('Buscando la estación…');
+
+            let estaciones;
+            try {
+                const res = await fetch(`/api/estaciones?nombre=${encodeURIComponent(texto)}`);
+                if (!res.ok) throw new Error(`El servidor ha respondido con el error ${res.status}.`);
+                estaciones = await res.json();
+            } catch (e) {
+                container.innerHTML = htmlErrorTecnicoLlegadas(e.message || 'No hay conexión con el servidor.', 'buscarLlegadas()');
+                return;
+            }
+
+            if (!estaciones || estaciones.length === 0) {
+                container.innerHTML = `<div class="bg-amber-50 border border-amber-200 text-amber-900 p-6 rounded-2xl text-sm">
+                    <p class="font-bold"><i class="fa-solid fa-magnifying-glass mr-2"></i>No hay ninguna estación de Cercanías llamada «${escaparHtml(texto)}».</p>
+                    <p class="mt-1">Revisa cómo está escrito o búscala en la pestaña Estaciones.</p></div>`;
+                return;
+            }
+
+            const buscado = sinTildes(texto);
+            const exacta = estaciones.find(e => e.id === texto || sinTildes(e.nombre) === buscado);
+            const contienen = estaciones.filter(e => sinTildes(e.nombre).includes(buscado));
+            const elegida = exacta || (estaciones.length === 1 ? estaciones[0] : (contienen.length === 1 ? contienen[0] : null));
+            if (elegida) {
+                document.getElementById('estacionLlegadas').value = elegida.nombre;
+                await cargarDetalleEstacion(elegida.id);
+                return;
+            }
+
+            container.innerHTML = `<div class="card-surface rounded-2xl p-6">
+                <p class="text-sm font-bold text-slate-800 mb-3"><i class="fa-solid fa-circle-question text-[#E2001A] mr-2"></i>Hay varias estaciones que coinciden con «${escaparHtml(texto)}». ¿Cuál quieres consultar?</p>
+                <div class="flex flex-wrap gap-2">
+                    ${estaciones.slice(0, 8).map(e => `<button type="button" onclick="seleccionarEstacionYConsultar('${escaparHtml(e.nombre)}', '${escaparHtml(e.id)}')"
+                        class="text-xs bg-slate-100 hover:bg-red-50 hover:text-[#E2001A] text-slate-700 px-3 py-2 rounded-xl font-bold transition">${escaparHtml(e.nombre)}</button>`).join('')}
+                </div></div>`;
+        }
+
+        // Pide al servidor el detalle de la estación y las incidencias a la vez y dibuja el panel.
+        // Lo usan el formulario, el botón Actualizar y los accesos desde el mapa, el directorio y las favoritas.
+        async function cargarDetalleEstacion(id) {
+            estacionDetalleActual = id;
+            const container = document.getElementById('resultsLlegadas');
             const filtroLinea = document.getElementById('filtroLinea').value.trim();
             const max = document.getElementById('maxLlegadas').value;
-            const container = document.getElementById('resultsLlegadas');
+            container.innerHTML = htmlCargandoDetalleEstacion('Consultando las próximas llegadas…');
 
-            container.innerHTML = '<div class="card-surface rounded-2xl p-12 text-center text-slate-500"><i class="fa-solid fa-spinner fa-spin text-3xl text-[#E2001A] mb-3"></i><p class="text-sm font-medium">Consultando teleindicador...</p></div>';
+            let url = `/api/estaciones/${encodeURIComponent(id)}/detalle?max=${encodeURIComponent(max)}`;
+            if (filtroLinea) url += `&linea=${encodeURIComponent(filtroLinea)}`;
+            const reintentar = `cargarDetalleEstacion('${escaparHtml(id)}')`;
 
             try {
-                const estRes = await fetch(`/api/estaciones?nombre=${encodeURIComponent(estacionInput)}`);
-                const estaciones = await estRes.json();
-                if (!estaciones || estaciones.length === 0) throw new Error('Estación no encontrada.');
-
-                const est = estaciones[0];
-                let url = `/api/estaciones/${est.id}/llegadas?max=${max}`;
-                if (filtroLinea) url += `&linea=${encodeURIComponent(filtroLinea)}`;
-
-                const res = await fetch(url);
-                const llegadas = await res.json();
-
-                if (!llegadas || llegadas.length === 0) {
-                    container.innerHTML = '<div class="bg-amber-50 border border-amber-200 text-amber-800 p-6 rounded-2xl text-center font-bold text-sm">No hay próximas llegadas registradas para esta estación.</div>';
+                const [res, incidencias] = await Promise.all([fetch(url), cargarIncidenciasParaEstacion()]);
+                if (id !== estacionDetalleActual) return; // mientras tanto se ha pedido otra estación
+                if (res.status === 404) {
+                    container.innerHTML = `<div class="bg-amber-50 border border-amber-200 text-amber-900 p-6 rounded-2xl text-sm font-bold">
+                        Esta estación no está en los horarios cargados. Búscala otra vez por su nombre.</div>`;
                     return;
                 }
+                if (!res.ok) throw new Error(`El servidor ha respondido con el error ${res.status}.`);
+                container.innerHTML = htmlDetalleEstacion(await res.json(), incidencias);
+                programarDesbloqueoActualizarDetalle();
+            } catch (e) {
+                if (id !== estacionDetalleActual) return;
+                container.innerHTML = htmlErrorTecnicoLlegadas(e.message || 'No hay conexión con el servidor.', reintentar);
+            }
+        }
 
-                const favActiva = esEstacionFavorita(est.id);
-                const horaActual = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-                container.innerHTML = `
-                    <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-2xl p-5 mb-4 flex flex-wrap justify-between items-center gap-3 shadow-lg border border-slate-700/80">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Teleindicador de Estación · ${horaActual}</span>
-                            </div>
-                            <h3 class="font-extrabold text-xl text-amber-400 mt-0.5">${est.nombre}</h3>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <button id="btn-fav-llegadas-${est.id}" onclick="alternarFavorita('${est.id}', '${escaparHtml(est.nombre)}')"
-                                class="text-xs bg-white/10 hover:bg-white/20 px-3.5 py-2 rounded-xl text-white font-bold transition border border-white/10">
-                                ${favActiva ? '<i class="fa-solid fa-star text-amber-400 mr-1.5"></i>En favoritas' : '<i class="fa-regular fa-star mr-1.5"></i>Guardar favorita'}
-                            </button>
-                            <span class="text-xs bg-black/40 px-3 py-2 rounded-xl text-slate-300 font-mono font-bold border border-white/10">${llegadas.length} TRENES</span>
-                        </div>
+        // Descarga las incidencias activas y si sus datos son actuales. Nunca falla: si no se pueden
+        // consultar devuelve error=true y el detalle lo dice, sin dejar de enseñar las llegadas.
+        async function cargarIncidenciasParaEstacion() {
+            try {
+                const [res, estado] = await Promise.all([fetch('/api/incidencias'), cargarEstadoDatosIncidencias()]);
+                if (!res.ok) throw new Error();
+                return { lista: await res.json(), estado, error: false };
+            } catch (_) {
+                return { lista: [], estado: null, error: true };
+            }
+        }
+
+        // Indica si una incidencia afecta a alguna de las líneas de la estación. Una incidencia de
+        // "C4" afecta a una estación de la C4a, y una de la C4a solo a las estaciones de la C4a.
+        function incidenciaAfectaALineas(incidencia, lineas) {
+            const linea = String(incidencia.linea || '');
+            return lineas.some(l => l === linea || lineaDelMapa(l) === linea);
+        }
+
+        // Escribe una fecha y hora del servidor como "19:14:05" (o "--:--" si no hay).
+        function horaCortaDetalle(valor, conSegundos = false) {
+            if (!valor) return '--:--';
+            const fecha = new Date(valor);
+            if (isNaN(fecha)) return escaparHtml(String(valor));
+            return fecha.toLocaleTimeString('es-ES', conSegundos
+                ? { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+                : { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Etiqueta de color de una línea (C1, C4a…), con el color del mapa.
+        function chipLineaDetalle(linea, extra = '') {
+            const oscuro = ['C5', 'C10'].includes(lineaDelMapa(linea));
+            return `<span class="inline-flex items-center justify-center text-xs font-extrabold px-2.5 py-1 rounded-lg min-w-[40px] ${extra}"
+                style="background:${colorDeLinea(lineaDelMapa(linea))};color:${oscuro ? '#111827' : '#fff'}">${escaparHtml(linea)}</span>`;
+        }
+
+        // Construye todo el panel de la estación: cabecera con acciones, hora de los datos,
+        // incidencias de sus líneas y llegadas agrupadas por línea (o el motivo de que no haya).
+        function htmlDetalleEstacion(d, incidencias) {
+            return htmlCabeceraDetalleEstacion(d)
+                + htmlEstadoDatosDetalle(d)
+                + htmlIncidenciasDetalle(d, incidencias)
+                + (d.llegadas.length ? htmlLlegadasPorLinea(d) : htmlSinLlegadas(d));
+        }
+
+        // Cabecera: nombre, ubicación, líneas (criterio 1) y acciones (criterios 4 y 6).
+        function htmlCabeceraDetalleEstacion(d) {
+            const fav = esEstacionFavorita(d.id);
+            const id = escaparHtml(d.id);
+            const nombre = escaparHtml(d.nombre);
+            const lineas = d.lineas.length
+                ? d.lineas.map(l => chipLineaDetalle(l)).join('')
+                : '<span class="text-xs text-slate-400">Sin líneas en los horarios cargados</span>';
+            const botonClaro = 'text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl text-white font-bold transition border border-white/10';
+            return `<div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-2xl p-5 mb-4 shadow-lg border border-slate-700/80">
+                <div class="flex flex-wrap justify-between items-start gap-3">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Estación · código ${id}</p>
+                        <h3 class="font-extrabold text-xl text-amber-400 mt-0.5">${nombre}</h3>
+                        <p class="text-xs text-slate-300 mt-1 tabular-nums"><i class="fa-solid fa-location-dot mr-1"></i>${Number(d.latitud).toFixed(5)}, ${Number(d.longitud).toFixed(5)}</p>
                     </div>
-                `;
+                    <button id="btn-fav-llegadas-${id}" type="button" onclick="alternarFavorita('${id}', '${nombre}')" class="${botonClaro}">
+                        ${fav ? '<i class="fa-solid fa-star text-amber-400 mr-1"></i>En favoritas' : '<i class="fa-regular fa-star mr-1"></i>Guardar favorita'}
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-1.5 mt-3" aria-label="Líneas que paran en la estación">${lineas}</div>
+                <div class="flex flex-wrap gap-2 mt-4">
+                    <button type="button" onclick="abrirEstacionEnMapa('${id}')" class="${botonClaro}"><i class="fa-solid fa-map-location-dot mr-1"></i>Ver en el mapa</button>
+                    <button type="button" onclick="usarEstacionEnRuta('origen', '${nombre}')" class="${botonClaro}"><i class="fa-solid fa-route mr-1"></i>Ruta desde aquí</button>
+                    <button type="button" onclick="usarEstacionEnRuta('destino', '${nombre}')" class="${botonClaro}"><i class="fa-solid fa-flag-checkered mr-1"></i>Ruta hasta aquí</button>
+                    <button type="button" id="btnActualizarDetalle" onclick="actualizarDetalleEstacion()" class="${botonClaro} disabled:opacity-50 disabled:cursor-not-allowed"><i class="fa-solid fa-rotate-right mr-1"></i>Actualizar</button>
+                </div>
+                <p id="avisoMapaDetalle" class="hidden mt-3 text-xs text-amber-300"></p>
+            </div>`;
+        }
 
-                llegadas.forEach(l => {
-                    const lineaNombre = l.linea || 'Tren';
-                    const destinoNombre = l.destino || 'Fin de trayecto';
-                    const horaPlan = l.horaPlanificada ? l.horaPlanificada.substring(0, 5) : '--:--';
-                    const horaEst = l.horaEstimada ? l.horaEstimada.substring(0, 5) : horaPlan;
+        // Hora de la consulta y de los datos en tiempo real (criterio 4).
+        function htmlEstadoDatosDetalle(d) {
+            const consultado = `Consultado a las ${horaCortaDetalle(d.consultadoEn, true)}`;
+            const tiempoReal = d.tiempoRealActivo && d.ultimaActualizacionTiempoReal
+                ? `<span class="text-emerald-700"><i class="fa-solid fa-tower-broadcast mr-1"></i>Tiempo real de Renfe actualizado a las ${horaCortaDetalle(d.ultimaActualizacionTiempoReal, true)}</span>`
+                : '<span class="text-amber-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Sin datos en tiempo real ahora mismo: se muestran los horarios previstos</span>';
+            return `<p class="text-xs text-slate-500 px-1 mb-4 flex flex-wrap gap-x-3 gap-y-1"><span><i class="fa-regular fa-clock mr-1"></i>${consultado}</span>${tiempoReal}</p>`;
+        }
 
-                    let badgeEstado = '';
-                    if (l.estado === 'CON_RETRASO' || l.retrasoMinutos > 0) {
-                        badgeEstado = `<span class="bg-red-100 text-red-700 text-xs font-extrabold px-3 py-1 rounded-full tabular-nums">+${l.retrasoMinutos} min (${horaEst})</span>`;
-                    } else if (l.estado === 'CANCELADO') {
-                        badgeEstado = '<span class="bg-red-600 text-white text-xs font-extrabold px-3 py-1 rounded-full">Cancelado</span>';
-                    } else {
-                        badgeEstado = '<span class="bg-emerald-100 text-emerald-700 text-xs font-extrabold px-3 py-1 rounded-full">En hora</span>';
-                    }
+        // Incidencias de las líneas de la estación, en un bloque aparte (criterio 5).
+        function htmlIncidenciasDetalle(d, incidencias) {
+            if (incidencias.error) {
+                return `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-4">
+                    <i class="fa-solid fa-triangle-exclamation mr-1"></i>No se han podido comprobar las incidencias de estas líneas.</p>`;
+            }
+            const afectan = incidencias.lista.filter(i => i.activa && incidenciaAfectaALineas(i, d.lineas));
+            if (!afectan.length) {
+                return `<div class="card-surface rounded-xl px-4 py-3 mb-4">${htmlSinIncidencias('Sin incidencias activas en las líneas de esta estación.', incidencias.estado, ' en estas líneas')}</div>`;
+            }
+            const grupos = agruparIncidenciasPorTexto(afectan);
+            const VISIBLES = 3;
+            const filas = grupos.map(filaIncidenciaDetalle);
+            const resto = filas.length > VISIBLES
+                ? `<details class="mt-2"><summary class="text-xs font-bold text-red-800 cursor-pointer select-none">Ver las ${filas.length - VISIBLES} restantes</summary>
+                    <ul class="space-y-2 mt-2">${filas.slice(VISIBLES).join('')}</ul></details>`
+                : '';
+            return `<section class="rounded-2xl border-2 border-red-200 bg-red-50/60 p-4 mb-4" aria-label="Incidencias en las líneas de la estación">
+                <h4 class="text-sm font-extrabold text-red-800 mb-3"><i class="fa-solid fa-triangle-exclamation mr-2"></i>${grupos.length === 1 ? 'Hay 1 incidencia activa' : `Hay ${grupos.length} incidencias activas`} en las líneas de esta estación</h4>
+                <ul class="space-y-2">${filas.slice(0, VISIBLES).join('')}</ul>${resto}
+            </section>`;
+        }
 
-                    let avisoAntiguedad = '';
-                    if (l.esTiempoReal && l.ultimaActualizacion) {
-                        const mins = (new Date() - new Date(l.ultimaActualizacion)) / 60000;
-                        if (mins > 2) {
-                            avisoAntiguedad = `<span class="text-amber-600 text-[11px] ml-2 font-semibold" title="Datos de tiempo real sin actualizar"><i class="fa-solid fa-triangle-exclamation mr-1"></i>hace ${Math.floor(mins)}m</span>`;
-                        }
-                    }
+        // Junta las incidencias con el mismo origen y texto (p. ej. un aviso de Renfe que se guarda una
+        // vez por cada línea afectada) para enseñarlas en una sola fila con todas sus líneas. Las más
+        // recientes primero. Sin esto, una estación como Atocha mostraba decenas de avisos repetidos.
+        function agruparIncidenciasPorTexto(incidencias) {
+            const grupos = new Map();
+            incidencias.forEach(i => {
+                const clave = `${i.origen}|${i.tipo}|${(i.descripcion || '').trim()}`;
+                if (!grupos.has(clave)) grupos.set(clave, { principal: i, lineas: [] });
+                const g = grupos.get(clave);
+                if (!g.lineas.includes(i.linea)) g.lineas.push(i.linea);
+                if (new Date(i.inicio) > new Date(g.principal.inicio)) g.principal = i;
+            });
+            return [...grupos.values()].sort((a, b) => new Date(b.principal.inicio) - new Date(a.principal.inicio));
+        }
 
-                    container.innerHTML += `
-                        <div class="card-surface rounded-xl p-4 hover:border-slate-300 transition flex items-center justify-between gap-3">
-                            <div class="flex items-center space-x-4">
-                                <span class="line-badge line-${lineaNombre.replace(/[^a-zA-Z0-9]/g, '')} text-sm px-3.5 py-1.5 min-w-[46px]">${lineaNombre}</span>
-                                <div>
-                                    <p class="font-bold text-slate-800 text-sm">${destinoNombre}</p>
-                                    <p class="text-xs text-slate-500 tabular-nums">Salida programada: <strong class="text-slate-700">${horaPlan}</strong>${avisoAntiguedad}</p>
-                                </div>
-                            </div>
-                            <div class="text-right flex flex-col items-end gap-1">
-                                ${badgeEstado}
-                            </div>
-                        </div>
-                    `;
-                });
-            } catch (err) {
-                container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center font-bold text-sm">${err.message}</div>`;
+        // Una fila compacta de incidencia: líneas, título y texto corto, hora y botón al detalle.
+        function filaIncidenciaDetalle(g) {
+            const i = g.principal;
+            return `<li class="bg-white rounded-xl border border-red-100 px-3 py-2.5 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap gap-1 mb-1">${g.lineas.map(l => chipLineaDetalle(l, '!text-[11px] !px-1.5 !py-0.5 !min-w-0')).join('')}</div>
+                    <p class="text-sm text-slate-800 line-clamp-2">${escaparHtml(textoCortoIncidencia(i))}</p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Desde ${formatearFechaIncidencia(i.inicio)}</p>
+                </div>
+                <button type="button" onclick="abrirDetalleIncidencia(${Number(i.id)}, 'estacion')"
+                    class="shrink-0 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg font-bold transition">Ver detalle</button>
+            </li>`;
+        }
+
+        // Llegadas agrupadas por línea, en el orden de las líneas de la estación (criterios 2 y 3).
+        function htmlLlegadasPorLinea(d) {
+            const grupos = new Map();
+            d.lineas.forEach(l => grupos.set(l, []));
+            d.llegadas.forEach(l => {
+                const linea = l.linea || 'Otras';
+                if (!grupos.has(linea)) grupos.set(linea, []);
+                grupos.get(linea).push(l);
+            });
+            const tarjetas = [...grupos.entries()].filter(([, lista]) => lista.length).map(([linea, lista]) => `
+                <section class="card-surface rounded-2xl overflow-hidden">
+                    <header class="flex items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-100">
+                        <div class="flex items-center gap-2">${chipLineaDetalle(linea)}<span class="text-xs font-bold text-slate-600">${lista.length === 1 ? '1 tren' : `${lista.length} trenes`}</span></div>
+                    </header>
+                    <ul class="divide-y divide-slate-100">${lista.map(htmlFilaLlegada).join('')}</ul>
+                </section>`).join('');
+            return `<div class="space-y-3">${tarjetas}</div>
+                <p class="text-[11px] text-slate-400 mt-3 px-1"><i class="fa-solid fa-tower-broadcast mr-1"></i>Tiempo real: Renfe ha enviado datos de ese tren.
+                <i class="fa-regular fa-calendar ml-2 mr-1"></i>Horario previsto: no hay datos en vivo y se muestra la hora del horario.</p>`;
+        }
+
+        // Una llegada: destino, hora, retraso y si es tiempo real u horario previsto (criterio 3).
+        function htmlFilaLlegada(l) {
+            const prevista = l.horaPlanificada ? l.horaPlanificada.substring(0, 5) : '--:--';
+            const estimada = l.horaEstimada ? l.horaEstimada.substring(0, 5) : prevista;
+            const fuente = l.esTiempoReal
+                ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i class="fa-solid fa-tower-broadcast mr-1"></i>Tiempo real</span>'
+                : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600"><i class="fa-regular fa-calendar mr-1"></i>Horario previsto</span>';
+            let estado = '';
+            if (l.retrasoMinutos > 0) {
+                estado = `<span class="bg-red-100 text-red-700 text-xs font-extrabold px-2.5 py-1 rounded-full tabular-nums">+${Number(l.retrasoMinutos)} min</span>`;
+            } else if (l.esTiempoReal) {
+                estado = '<span class="bg-emerald-100 text-emerald-700 text-xs font-extrabold px-2.5 py-1 rounded-full">En hora</span>';
+            }
+            const horas = l.retrasoMinutos > 0
+                ? `<span class="line-through text-slate-400 mr-1">${prevista}</span><strong class="text-red-700">${estimada}</strong>`
+                : `<strong class="text-slate-800">${prevista}</strong>`;
+            return `<li class="flex items-center justify-between gap-3 px-4 py-3">
+                <div class="min-w-0">
+                    <p class="font-bold text-slate-800 text-sm truncate"><i class="fa-solid fa-arrow-right text-[10px] text-slate-400 mr-1.5"></i>${escaparHtml(l.destino || 'Fin de trayecto')}</p>
+                    <div class="mt-1">${fuente}</div>
+                </div>
+                <div class="text-right flex flex-col items-end gap-1 shrink-0">
+                    <span class="text-base tabular-nums">${horas}</span>
+                    ${estado}
+                </div>
+            </li>`;
+        }
+
+        // Explica por qué no hay llegadas: sin servicio o sin datos (criterio 7). Los fallos técnicos
+        // los explica htmlErrorTecnicoLlegadas, porque el servidor no llega a responder bien.
+        function htmlSinLlegadas(d) {
+            const mensaje = escaparHtml(d.mensajeSinLlegadas || 'No hay próximas llegadas.');
+            if (d.causaSinLlegadas === 'SIN_DATOS') {
+                return `<div class="bg-amber-50 border border-amber-200 text-amber-900 p-6 rounded-2xl text-sm">
+                    <p class="font-bold mb-1"><i class="fa-solid fa-database mr-2"></i>Faltan datos de horarios</p>
+                    <p>${mensaje} Los horarios se actualizan solos cada día; vuelve a consultarlo más tarde.</p></div>`;
+            }
+            const filtro = document.getElementById('filtroLinea').value.trim();
+            const quitarFiltro = filtro && d.motivoSinLlegadas === 'LINEA_NO_PASA'
+                ? `<button type="button" onclick="document.getElementById('filtroLinea').value=''; cargarDetalleEstacion('${escaparHtml(d.id)}')"
+                    class="mt-3 text-xs bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-bold transition">Ver todas las líneas</button>`
+                : '';
+            return `<div class="card-surface p-6 rounded-2xl text-sm text-slate-700">
+                <p class="font-bold mb-1"><i class="fa-solid fa-moon mr-2 text-slate-500"></i>Sin servicio</p>
+                <p>${mensaje}</p>${quitarFiltro}</div>`;
+        }
+
+        // Vuelve a pedir el detalle de la estación mostrada. Se bloquea unos segundos tras cada uso.
+        function actualizarDetalleEstacion() {
+            if (!estacionDetalleActual) return;
+            if (Date.now() - ultimaActualizacionManualDetalle < SEGUNDOS_ENTRE_ACTUALIZACIONES_DETALLE * 1000) return;
+            ultimaActualizacionManualDetalle = Date.now();
+            cargarDetalleEstacion(estacionDetalleActual);
+        }
+
+        // Deja el botón Actualizar desactivado hasta que pasen los segundos de espera.
+        function programarDesbloqueoActualizarDetalle() {
+            const boton = document.getElementById('btnActualizarDetalle');
+            if (!boton) return;
+            const restante = SEGUNDOS_ENTRE_ACTUALIZACIONES_DETALLE * 1000 - (Date.now() - ultimaActualizacionManualDetalle);
+            if (restante <= 0) return;
+            boton.disabled = true;
+            boton.title = 'Espera unos segundos para volver a actualizar';
+            setTimeout(() => { boton.disabled = false; boton.title = ''; }, restante);
+        }
+
+        // Abre la pestaña del mapa con la estación seleccionada y centrada (criterio 6). Si la
+        // estación no aparece en el mapa esquemático, vuelve al detalle y lo avisa.
+        async function abrirEstacionEnMapa(id) {
+            cambiarPestana('mapa');
+            await renderMapaLineas();
+            for (let i = 0; i < 50 && mapaVista.estaciones.size === 0; i++) {
+                await new Promise(r => setTimeout(r, 100));
+            }
+            if (seleccionarEstacionMapa(id, true)) return;
+            cambiarPestana('llegadas');
+            const aviso = document.getElementById('avisoMapaDetalle');
+            if (aviso) {
+                aviso.textContent = 'Esta estación no aparece en el mapa esquemático de Cercanías.';
+                aviso.classList.remove('hidden');
             }
         }
 
@@ -1970,8 +2220,8 @@
                             <p class="text-[11px] text-slate-400 mt-1.5 tabular-nums">Lat ${e.latitud.toFixed(4)} · Lon ${e.longitud.toFixed(4)}</p>
                         </div>
                         <div class="mt-3 pt-2.5 border-t border-slate-100 flex justify-between items-center">
-                            <button onclick="seleccionarEstacionYConsultar('${escaparHtml(e.nombre)}')" class="text-xs text-[#E2001A] font-bold hover:underline flex items-center gap-1">
-                                Ver llegadas <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                            <button onclick="seleccionarEstacionYConsultar('${escaparHtml(e.nombre)}', '${escaparHtml(e.id)}')" class="text-xs text-[#E2001A] font-bold hover:underline flex items-center gap-1">
+                                Ver detalle y llegadas <i class="fa-solid fa-arrow-right text-[10px]"></i>
                             </button>
                         </div>
                     </div>
@@ -1985,10 +2235,12 @@
             renderDirectorioEstaciones(filtradas);
         }
 
-        function seleccionarEstacionYConsultar(nombre) {
+        // Abre el detalle de una estación en la pestaña Llegadas. Con el código se abre directamente;
+        // solo con el nombre se busca (y, si es ambiguo, se pregunta cuál).
+        function seleccionarEstacionYConsultar(nombre, id = null) {
             cambiarPestana('llegadas');
             document.getElementById('estacionLlegadas').value = nombre;
-            buscarLlegadas();
+            if (id) cargarDetalleEstacion(String(id)); else buscarLlegadas();
         }
 
         const URL_MAPA_CERCANIAS = '/mapas/cercanias-madrid.svg';
@@ -2306,7 +2558,7 @@
                 lineas.appendChild(chip);
             });
             ficha.querySelector('.mapa-ficha-cerrar').addEventListener('click', cerrarFichaEstacion);
-            ficha.querySelector('[data-accion="llegadas"]').addEventListener('click', () => seleccionarEstacionYConsultar(e.nombre));
+            ficha.querySelector('[data-accion="llegadas"]').addEventListener('click', () => seleccionarEstacionYConsultar(e.rotulo, e.id));
             ficha.querySelector('[data-accion="favorita"]').addEventListener('click', async () => {
                 await alternarFavorita(e.id, e.nombre);
                 if (sesionUsuario.token) seleccionarEstacionMapa(id, false);
@@ -2983,7 +3235,8 @@
             const modal = document.getElementById('modalIncidencia');
             const cont = document.getElementById('contenidoDetalleIncidencia');
             document.getElementById('textoVolverDetalleIncidencia').textContent =
-                contexto === 'ruta' ? 'Volver a los resultados de la ruta' : 'Volver a las incidencias';
+                contexto === 'ruta' ? 'Volver a los resultados de la ruta'
+                    : contexto === 'estacion' ? 'Volver a la estación' : 'Volver a las incidencias';
             cont.innerHTML = '<p class="text-sm text-slate-500 py-6 text-center"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando la incidencia…</p>';
             modal.classList.remove('hidden');
             document.getElementById('btnVolverDetalleIncidencia').focus();

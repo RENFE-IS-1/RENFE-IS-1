@@ -139,6 +139,15 @@ public class RedTransporte {
     /** Anota el momento de una descarga correcta de los avisos; lo llama ClienteApiRenfe. */
     public void setUltimaDescargaIncidencias(Instant momento) { this.ultimaDescargaIncidencias = momento; }
 
+    // Momento de la última descarga correcta de los retrasos (trip_updates); null si todavía no ha habido ninguna
+    private volatile Instant ultimaDescargaHorarios;
+
+    /** Devuelve cuándo se descargaron bien los retrasos por última vez; lo usa US-025 para enseñar la hora de los datos. */
+    public Instant getUltimaDescargaHorarios() { return ultimaDescargaHorarios; }
+
+    /** Anota el momento de una descarga correcta de los retrasos; lo llama ClienteApiRenfe. */
+    public void setUltimaDescargaHorarios(Instant momento) { this.ultimaDescargaHorarios = momento; }
+
     /** Sustituye todos los retrasos (por trip_id, uno por parada) por los de la última descarga. */
     public void reemplazarRetrasos(Map<String, List<RetrasoParada>> retrasos) {
         Map<String, List<RetrasoParada>> copia = new HashMap<>();
@@ -244,22 +253,8 @@ public class RedTransporte {
      * (el retraso se arrastra). Devuelve 0 si no hay ninguno antes: se usa el horario programado.
      */
     public int getRetrasoEnParada(String tripId, String stopId) {
-        if (tripId == null || stopId == null || retrasosPorViaje.isEmpty()) return 0;
-
-        // 1. Búsqueda exacta
-        List<RetrasoParada> datos = retrasosPorViaje.get(tripId);
-
-        // 2. Si no coincide exacto, busca si el tripId de la consulta está contenido en la clave de Renfe (o viceversa)
-        if (datos == null) {
-            for (Map.Entry<String, List<RetrasoParada>> entry : retrasosPorViaje.entrySet()) {
-                String claveRenfe = entry.getKey();
-                if (claveRenfe.endsWith(tripId) || claveRenfe.contains(tripId) || tripId.contains(claveRenfe)) {
-                    datos = entry.getValue();
-                    break;
-                }
-            }
-        }
-
+        if (tripId == null || stopId == null) return 0;
+        List<RetrasoParada> datos = datosTiempoRealDeViaje(tripId);
         if (datos == null || datos.isEmpty()) return 0;
 
         List<ParadaHorario> paradas = new ArrayList<>(getRutaDeViaje(tripId));
@@ -282,6 +277,34 @@ public class RedTransporte {
         return elegido.retrasoSalidaSegundos() == null ? 0 : elegido.retrasoSalidaSegundos();
     }
     
+    /**
+     * Datos de tiempo real de un viaje en la última descarga, o null si Renfe no ha mandado ninguno.
+     * Lo necesitan getRetrasoEnParada y tieneTiempoReal. Primero busca el trip_id exacto y, si no
+     * está, uno que lo contenga o que esté contenido en él (Renfe a veces añade prefijos al trip_id).
+     */
+    private List<RetrasoParada> datosTiempoRealDeViaje(String tripId) {
+        if (tripId == null || retrasosPorViaje.isEmpty()) return null;
+        List<RetrasoParada> datos = retrasosPorViaje.get(tripId);
+        if (datos != null) return datos;
+        for (Map.Entry<String, List<RetrasoParada>> entry : retrasosPorViaje.entrySet()) {
+            String claveRenfe = entry.getKey();
+            if (claveRenfe.endsWith(tripId) || claveRenfe.contains(tripId) || tripId.contains(claveRenfe)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Indica si la última descarga de Renfe trae datos en tiempo real de este viaje. Lo necesita
+     * US-025 (criterio 3) para decir si una llegada viene del tiempo real o solo del horario previsto:
+     * que el feed funcione no significa que traiga todos los trenes.
+     */
+    public boolean tieneTiempoReal(String tripId) {
+        List<RetrasoParada> datos = datosTiempoRealDeViaje(tripId);
+        return datos != null && !datos.isEmpty();
+    }
+
     /**
      * Devuelve el retraso en minutos de un viaje en una parada (convirtiendo los segundos de GTFS-RT).
      */

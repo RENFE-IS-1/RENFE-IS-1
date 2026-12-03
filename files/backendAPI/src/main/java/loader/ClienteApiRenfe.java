@@ -188,6 +188,7 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
             // ------------------------------------
 
             red.reemplazarRetrasosPorFecha(retrasos);
+            red.setUltimaDescargaHorarios(java.time.Instant.now());
             return true;
         } catch (Exception e) {
             System.err.println("Motivo del fallo: " + e.getMessage());

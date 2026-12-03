@@ -27,6 +27,22 @@ public class LlegadaDTO {
         this.ultimaActualizacion = ultimaActualizacion;
     }
 
+    /**
+     * Convierte una llegada calculada por ConsultaLlegadas al formato de la API. La usan los
+     * endpoints de llegadas y de detalle de estación (US-004 y US-025), para no repetir la conversión.
+     * La hora de la llegada ya incluye el retraso, así que la planificada se obtiene restándolo.
+     */
+    public static LlegadaDTO desde(Llegada llegada) {
+        int retraso = Math.max(0, llegada.retrasoMinutos());
+        LocalTime horaEstimada = llegada.hora().toLocalTime();
+        LocalTime horaPlanificada = horaEstimada.minusMinutes(retraso);
+        EstadoTren estado = retraso > 0 ? EstadoTren.CON_RETRASO : EstadoTren.EN_HORA;
+        String nombreLinea = llegada.linea() != null ? llegada.linea().getShortName() : "";
+        String nombreDestino = llegada.destino() != null ? llegada.destino().getNombre() : "";
+        return new LlegadaDTO(nombreLinea, nombreDestino, horaPlanificada, horaEstimada, retraso, estado,
+                llegada.tiempoReal(), llegada.tiempoReal() ? llegada.ultimaActualizacion() : null);
+    }
+
     public String getLinea() { return linea; }
     public void setLinea(String linea) { this.linea = linea; }
 

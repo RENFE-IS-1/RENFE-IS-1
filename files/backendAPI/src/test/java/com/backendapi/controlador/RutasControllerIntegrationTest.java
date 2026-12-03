@@ -121,6 +121,101 @@ class RutasControllerIntegrationTest {
                 .andExpect(jsonPath("$[0].esTiempoReal").value(false));
     }
 
+    /**
+     * US-025: con retraso en tiempo real, la hora planificada es la del horario y la estimada le suma
+     * el retraso (antes la planificada ya llevaba el retraso y la estimada lo sumaba dos veces).
+     */
+    @Test
+    void endpointLlegadasConRetrasoSeparaHoraPlanificadaYEstimada() throws Exception {
+        red.setHorariosTiempoRealActivos(true);
+        red.reemplazarRetrasos(java.util.Map.of("T1", List.of(modelo.RetrasoParada.deTodoElViaje(300))));
+
+        http.perform(get("/api/estaciones/A/llegadas").param("desde", "2026-10-26T07:59:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].horaPlanificada").value("08:00:00"))
+                .andExpect(jsonPath("$[0].horaEstimada").value("08:05:00"))
+                .andExpect(jsonPath("$[0].retrasoMinutos").value(5))
+                .andExpect(jsonPath("$[0].estado").value("CON_RETRASO"))
+                .andExpect(jsonPath("$[0].esTiempoReal").value(true));
+    }
+
+    /** US-025, criterio 3: si el feed funciona pero no trae datos de este tren, la llegada es de horario previsto. */
+    @Test
+    void endpointLlegadasSinDatosDelTrenNoEsTiempoReal() throws Exception {
+        red.setHorariosTiempoRealActivos(true);
+        red.reemplazarRetrasos(java.util.Map.of("OTRO-TREN", List.of(modelo.RetrasoParada.deTodoElViaje(300))));
+
+        http.perform(get("/api/estaciones/A/llegadas").param("desde", "2026-10-26T07:59:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].esTiempoReal").value(false))
+                .andExpect(jsonPath("$[0].retrasoMinutos").value(0));
+    }
+
+    /** US-025, criterios 1 a 4: el detalle trae nombre, ubicación, líneas, llegadas y horas de los datos. */
+    @Test
+    void endpointDetalleEstacionDevuelveDatosYLlegadas() throws Exception {
+        http.perform(get("/api/estaciones/A/detalle").param("desde", "2026-10-26T07:59:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("A"))
+                .andExpect(jsonPath("$.nombre").value("Atocha"))
+                .andExpect(jsonPath("$.latitud").value(40.0))
+                .andExpect(jsonPath("$.longitud").value(-3.0))
+                .andExpect(jsonPath("$.lineas[0]").value("C1"))
+                .andExpect(jsonPath("$.llegadas[0].destino").value("Chamartín"))
+                .andExpect(jsonPath("$.llegadas[0].esTiempoReal").value(false))
+                .andExpect(jsonPath("$.consultadoEn").exists())
+                .andExpect(jsonPath("$.tiempoRealActivo").value(false))
+                .andExpect(jsonPath("$.motivoSinLlegadas").doesNotExist());
+    }
+
+    /** US-025: una estación que no existe responde 404. */
+    @Test
+    void endpointDetalleEstacionInexistenteRespondeNotFound() throws Exception {
+        http.perform(get("/api/estaciones/NO-EXISTE/detalle"))
+                .andExpect(status().isNotFound());
+    }
+
+    /** US-025, criterio 7: si los horarios no cubren la fecha, se explica que faltan datos. */
+    @Test
+    void endpointDetalleSinHorariosVigentesExplicaFaltaDeDatos() throws Exception {
+        http.perform(get("/api/estaciones/A/detalle").param("desde", "2026-12-01T08:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.llegadas").isEmpty())
+                .andExpect(jsonPath("$.motivoSinLlegadas").value("HORARIOS_NO_VIGENTES"))
+                .andExpect(jsonPath("$.causaSinLlegadas").value("SIN_DATOS"))
+                .andExpect(jsonPath("$.mensajeSinLlegadas").isNotEmpty());
+    }
+
+    /** US-025, criterio 7: una estación sin trenes en los horarios cargados también es falta de datos. */
+    @Test
+    void endpointDetalleEstacionSinHorariosExplicaFaltaDeDatos() throws Exception {
+        http.perform(get("/api/estaciones/S1/detalle").param("desde", "2026-10-26T07:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivoSinLlegadas").value("ESTACION_SIN_HORARIOS"))
+                .andExpect(jsonPath("$.causaSinLlegadas").value("SIN_DATOS"));
+    }
+
+    /** US-025, criterio 7: si ya no quedan trenes ese día, se explica que no hay servicio. */
+    @Test
+    void endpointDetalleSinTrenesProximosExplicaQueNoHayServicio() throws Exception {
+        http.perform(get("/api/estaciones/A/detalle").param("desde", "2026-10-26T09:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.llegadas").isEmpty())
+                .andExpect(jsonPath("$.motivoSinLlegadas").value("SIN_TRENES_PROXIMOS"))
+                .andExpect(jsonPath("$.causaSinLlegadas").value("SIN_SERVICIO"));
+    }
+
+    /** US-025, criterio 7: si se filtra por una línea que no para en la estación, se dice así. */
+    @Test
+    void endpointDetalleConLineaQueNoParaLoExplica() throws Exception {
+        http.perform(get("/api/estaciones/A/detalle")
+                .param("desde", "2026-10-26T07:00:00")
+                .param("linea", "C5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivoSinLlegadas").value("LINEA_NO_PASA"))
+                .andExpect(jsonPath("$.causaSinLlegadas").value("SIN_SERVICIO"));
+    }
+
     /** Si no hay coincidencias, la API responde 200 con una lista JSON vacía. */
     @Test
     void endpointEstacionesDevuelveListaVaciaSiNoHayCoincidencias() throws Exception {

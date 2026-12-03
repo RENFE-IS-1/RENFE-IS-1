@@ -203,6 +203,37 @@ class ConsultaLlegadasTest {
         assertEquals(Set.of("Chamartín"), resultado.get("C1"));
     }
 
+    /** US-025, criterio 1: las líneas de la estación salen sin repetir y en orden (C1 antes que C10). */
+    @Test
+    void lineasDeEstacionSalenOrdenadasYSinRepetir() {
+        RedTransporte red = crearRedConViaje("viaje-c10", "ruta-10", "C10", 8 * 3600, 8 * 3600 + 1800);
+        agregarViajeAdicional(red, "viaje-c1", "ruta-1", "C1", 9 * 3600);
+        agregarViajeAdicional(red, "viaje-c1-bis", "ruta-1", "C1", 10 * 3600);
+        ConsultaLlegadas consulta = new ConsultaLlegadas(red);
+
+        assertEquals(List.of("C1", "C10"), consulta.lineasDeEstacion(red.getEstacion("origen")));
+    }
+
+    /**
+     * US-025, criterio 3: con el tiempo real funcionando, solo es "tiempo real" la llegada del tren
+     * del que Renfe ha mandado datos; la otra es de horario previsto.
+     */
+    @Test
+    void soloEsTiempoRealElTrenConDatosDeRenfe() {
+        RedTransporte red = crearRedConViaje("viaje-1", "ruta-1", "C1", 8 * 3600, 8 * 3600 + 1800);
+        agregarViajeAdicional(red, "viaje-2", "ruta-1", "C1", 9 * 3600);
+        red.setHorariosTiempoRealActivos(true);
+        red.setUltimaDescargaHorarios(java.time.Instant.now());
+        red.reemplazarRetrasos(Map.of("viaje-1", List.of(modelo.RetrasoParada.deTodoElViaje(0))));
+        ConsultaLlegadas consulta = new ConsultaLlegadas(red);
+
+        List<Llegada> resultado = consulta.proximasLlegadas(red.getEstacion("origen"), FECHA.atTime(7, 0), 10);
+
+        assertTrue(resultado.get(0).tiempoReal());
+        assertTrue(resultado.get(0).ultimaActualizacion() != null);
+        assertFalse(resultado.get(1).tiempoReal());
+    }
+
     /** Añade un segundo viaje que comparte origen y destino para probar orden y filtros. */
     private void agregarViajeAdicional(RedTransporte red, String tripId, String routeId,
             String nombreLinea, int llegadaOrigen) {

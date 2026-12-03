@@ -3,10 +3,11 @@ package com.backendapi.controlador;
 import com.backendapi.ActualizadorTiempoReal;
 import consultas.BuscadorEstaciones;
 import consultas.ConsultaLlegadas;
+import modelo.DetalleEstacion;
 import modelo.Estacion;
-import modelo.EstadoTren;
 import modelo.Llegada;
 import modelo.LlegadaDTO;
+import modelo.MotivoSinLlegadas;
 import modelo.Ruta;
 import repositorio.RedTransporte;
 import servicio.ComparadoresRuta;
@@ -25,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
@@ -200,34 +200,50 @@ public class RutasController {
         LocalDateTime hora = desde != null ? desde : ahora();
         List<Llegada> listaLlegadas = consultaLlegadas.proximasLlegadas(estacion(id), hora, max, linea);
 
-        return listaLlegadas.stream().map(llegada -> {
-            int retraso = llegada.retrasoMinutos();
-            boolean esRT = llegada.tiempoReal();
+        // US-025: la conversión está en LlegadaDTO.desde. Antes se tomaba como hora planificada la que
+        // ya llevaba sumado el retraso, y la estimada lo sumaba otra vez.
+        return listaLlegadas.stream().map(LlegadaDTO::desde).toList();
+    }
 
-            EstadoTren estado;
-            if (retraso > 0) {
-                estado = EstadoTren.CON_RETRASO;
-            } else {
-                estado = EstadoTren.EN_HORA;
-            }
+    /**
+     * US-025: detalle de una estación en una sola respuesta: nombre, ubicación, líneas, próximas
+     * llegadas (cada una dice si es tiempo real o horario previsto), hora de la consulta y del último
+     * dato en tiempo real y, si no hay llegadas, el motivo. La web lo necesita para la vista de detalle.
+     *
+     * @param id    código de la estación (stop_id); 404 si no existe
+     * @param desde hora desde la que se buscan llegadas; si no se indica, ahora (lo usan los tests)
+     * @param linea filtro opcional por línea (C4 incluye C4a y C4b)
+     * @param max   número de llegadas, entre 1 y 50
+     */
+    @GetMapping("/estaciones/{id}/detalle")
+    public DetalleEstacion detalleEstacion(
+            @PathVariable("id") String id,
+            @RequestParam(name = "desde", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
+            @RequestParam(name = "linea", required = false) String linea,
+            @RequestParam(name = "max", defaultValue = "10") int max) {
+        Estacion est = red.getEstacion(id);
+        if (est == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe ninguna estación con código '" + id + "'.");
+        }
+        String filtro = linea == null || linea.isBlank() ? null : linea.trim();
+        int cuantas = Math.max(1, Math.min(50, max));
+        LocalDateTime hora = desde != null ? desde : ahora();
 
-            LocalTime horaPlanificada = llegada.hora().toLocalTime();
-            LocalTime horaEstimada = horaPlanificada.plusMinutes(Math.max(0, retraso));
+        List<LlegadaDTO> llegadas = consultaLlegadas.proximasLlegadas(est, hora, cuantas, filtro).stream()
+                .map(LlegadaDTO::desde).toList();
+        MotivoSinLlegadas motivo = llegadas.isEmpty() ? consultaLlegadas.motivoSinLlegadas(est, hora, filtro) : null;
 
-            String nombreLinea = (llegada.linea() != null) ? llegada.linea().getShortName() : "";
-            String nombreDestino = (llegada.destino() != null) ? llegada.destino().getNombre() : "";
-
-            return new LlegadaDTO(
-                nombreLinea,
-                nombreDestino,
-                horaPlanificada,
-                horaEstimada,
-                retraso,
-                estado,
-                esRT,
-                esRT ? llegada.ultimaActualizacion() : null
-            );
-        }).toList();
+        return new DetalleEstacion(
+                est.getId(), est.getNombre(), est.getLatitud(), est.getLongitud(),
+                consultaLlegadas.lineasDeEstacion(est),
+                llegadas,
+                LocalDateTime.now(MADRID).withNano(0),
+                red.isHorariosTiempoRealActivos(),
+                consultaLlegadas.horaUltimaDescargaTiempoReal(),
+                motivo,
+                motivo == null ? null : motivo.getCausa(),
+                motivo == null ? null : motivo.getMensaje());
     }
 
     /** Estaciones del recorrido más largo disponible para una línea de Cercanías. */
