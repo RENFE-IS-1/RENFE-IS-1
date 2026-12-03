@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -20,11 +21,16 @@ import org.springframework.web.client.RestTemplate;
 
 import modelo.AvisoOficial;
 import modelo.GtfsRtJsonDto;
+import modelo.Estacion;
+import modelo.Linea;
+import modelo.ParadaHorario;
+import modelo.Viaje;
 import repositorio.RedTransporte;
 
 class ClienteApiRenfeTest {
 
     private static final String URL_POSICIONES = "https://renfe-pruebas.test/posiciones";
+    private static final String URL_HORARIOS = "https://renfe-pruebas.test/horarios";
     private static final String FEED_VALIDO = """
             {"entity":[
               {"id":"valido","vehicle":{"trip":{"trip_id":"T1"},"position":{"latitude":40.4,"longitude":-3.7}}},
@@ -92,6 +98,38 @@ class ClienteApiRenfeTest {
         assertFalse(fixture.cliente.actualizarPosiciones(new RedTransporte()));
 
         assertTrue(fixture.cliente.getPosicionesEnVivo().isEmpty());
+        fixture.servidor.verify();
+    }
+
+    @Test
+    void horariosGuardaRetrasosDeLlegadaYSalidaEnLaFechaStartDate() {
+        ClienteConServidor fixture = crearCliente();
+        ReflectionTestUtils.setField(fixture.cliente, "urlHorarios", URL_HORARIOS);
+        fixture.servidor.expect(requestTo(URL_HORARIOS)).andRespond(withSuccess("""
+                {"entity":[{"trip_update":{"trip":{"trip_id":"T1","start_date":"20261026"},
+                  "stop_time_update":[
+                    {"stop_id":"A","stop_sequence":1,"departure":{"delay":300}},
+                    {"stop_id":"B","stop_sequence":2,"arrival":{"delay":420}}
+                  ]}}]}
+                """, MediaType.APPLICATION_JSON));
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40, -3));
+        red.addEstacion(new Estacion("B", "Intercambio", 40, -3));
+        red.addEstacion(new Estacion("C", "Destino", 40, -3));
+        red.addLinea(new Linea("L1", "C1", "Prueba", "000000"));
+        red.addViaje(new Viaje("T1", "L1", "SVC"));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 600, 8 * 3600 + 600, "B", 2));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 1200, 8 * 3600 + 1200, "C", 3));
+
+        assertTrue(fixture.cliente.actualizarHorarios(red));
+        red.setHorariosTiempoRealActivos(true);
+
+        LocalDate fecha = LocalDate.of(2026, 10, 26);
+        assertEquals(300, red.getRetrasoSalidaEnParada("T1", "A", fecha));
+        assertEquals(420, red.getRetrasoLlegadaEnParada("T1", "B", fecha));
+        assertEquals(420, red.getRetrasoLlegadaEnParada("T1", "C", fecha));
+        assertEquals(0, red.getRetrasoSalidaEnParada("T1", "A", fecha.plusDays(1)));
         fixture.servidor.verify();
     }
 

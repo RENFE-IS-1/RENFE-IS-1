@@ -8,7 +8,13 @@ package modelo;
  * @param retrasoSegundos  retraso en segundos (negativo si va adelantado), o null si Renfe indica
  *                         que no tiene datos a partir de esta parada (NO_DATA)
  */
-public record RetrasoParada(String stopId, Integer stopSequence, Integer retrasoSegundos) {
+public record RetrasoParada(String stopId, Integer stopSequence, Integer retrasoSegundos,
+                            Integer retrasoLlegadaSegundos, Integer retrasoSalidaSegundos) {
+
+    /** Compatibilidad con los retrasos antiguos que no distinguían llegada y salida. */
+    public RetrasoParada(String stopId, Integer stopSequence, Integer retrasoSegundos) {
+        this(stopId, stopSequence, retrasoSegundos, retrasoSegundos, retrasoSegundos);
+    }
 
     /** Retraso del viaje entero, para cuando Renfe solo da un retraso sin indicar parada. */
     public static RetrasoParada deTodoElViaje(int retrasoSegundos) {

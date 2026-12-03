@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -145,7 +148,7 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
         return new ArrayList<>(posicionesEnVivo);
     }
 
-    private boolean actualizarHorarios(RedTransporte red) {
+    boolean actualizarHorarios(RedTransporte red) {
         try {
             GtfsRtJsonDto datos = restTemplate.getForObject(urlHorarios, GtfsRtJsonDto.class);
             if (datos == null || datos.getEntity() == null) return false;
@@ -155,10 +158,16 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
             System.out.println("Entidades recibidas de Renfe: " + datos.getEntity().size());
             // ------------------------------------
 
-            Map<String, List<RetrasoParada>> retrasos = new HashMap<>();
+            Map<LocalDate, Map<String, List<RetrasoParada>>> retrasos = new HashMap<>();
+            LocalDate fechaActual = LocalDate.now(ZoneId.of("Europe/Madrid"));
+            retrasos.put(fechaActual, new HashMap<>());
             for (GtfsRtJsonDto.Entity e : datos.getEntity()) {
                 GtfsRtJsonDto.TripUpdate tu = e.getTripUpdate();
                 if (tu == null || tu.getTrip() == null || tu.getTrip().getTripId() == null) continue;
+
+                LocalDate fechaServicio = fechaServicio(tu.getTrip().getStartDate(), fechaActual);
+                Map<String, List<RetrasoParada>> retrasosDelDia = retrasos.computeIfAbsent(fechaServicio,
+                        fecha -> new HashMap<>());
 
                 List<RetrasoParada> paradas = new ArrayList<>();
                 if (tu.getStopTimeUpdate() != null) {
@@ -170,14 +179,15 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
                 if (paradas.isEmpty() && tu.getDelay() != null) {
                     paradas.add(RetrasoParada.deTodoElViaje(tu.getDelay()));
                 }
-                if (!paradas.isEmpty()) retrasos.put(tu.getTrip().getTripId(), paradas);
+                if (!paradas.isEmpty()) retrasosDelDia.put(tu.getTrip().getTripId(), paradas);
             }
 
             // --- AÑADE ESTA LÍNEA DE CONTROL ---
-            System.out.println("Retrasos mapeados en memoria: " + retrasos.size());
+            System.out.println("Retrasos mapeados en memoria: " + retrasos.values().stream()
+                    .mapToInt(Map::size).sum());
             // ------------------------------------
 
-            red.reemplazarRetrasos(retrasos);
+            red.reemplazarRetrasosPorFecha(retrasos);
             return true;
         } catch (Exception e) {
             System.err.println("Motivo del fallo: " + e.getMessage());
@@ -190,13 +200,21 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
         String tipo = stu.getScheduleRelationship();
         if ("SKIPPED".equals(tipo) || "1".equals(tipo)) return null;
         if ("NO_DATA".equals(tipo) || "2".equals(tipo)) {
-            return new RetrasoParada(stu.getStopId(), stu.getStopSequence(), null);
+            return new RetrasoParada(stu.getStopId(), stu.getStopSequence(), null, null, null);
         }
-        Integer retraso = null;
-        if (stu.getArrival() != null) retraso = stu.getArrival().getDelay();
-        if (retraso == null && stu.getDeparture() != null) retraso = stu.getDeparture().getDelay();
-        if (retraso == null) return null;
-        return new RetrasoParada(stu.getStopId(), stu.getStopSequence(), retraso);
+        Integer llegada = stu.getArrival() == null ? null : stu.getArrival().getDelay();
+        Integer salida = stu.getDeparture() == null ? null : stu.getDeparture().getDelay();
+        if (llegada == null && salida == null) return null;
+        return new RetrasoParada(stu.getStopId(), stu.getStopSequence(), null, llegada, salida);
+    }
+
+    private static LocalDate fechaServicio(String startDate, LocalDate fallback) {
+        if (startDate == null || startDate.isBlank()) return fallback;
+        try {
+            return LocalDate.parse(startDate, DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (RuntimeException ignorado) {
+            return fallback;
+        }
     }
 
     /**

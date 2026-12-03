@@ -11,6 +11,7 @@ import modelo.Viaje;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -115,6 +116,8 @@ public class RedTransporte {
     private volatile boolean incidenciasTiempoRealActivas = false;
 
     private volatile Map<String, List<RetrasoParada>> retrasosPorViaje = Map.of();
+    /** Instantánea GTFS-RT indexada por fecha de servicio, para no mezclar viajes de días distintos. */
+    private volatile Map<LocalDate, Map<String, List<RetrasoParada>>> retrasosPorFecha = Map.of();
     private volatile List<String> incidencias = List.of();
     private volatile List<AvisoOficial> avisosOficiales = List.of();
 
@@ -141,6 +144,93 @@ public class RedTransporte {
         Map<String, List<RetrasoParada>> copia = new HashMap<>();
         retrasos.forEach((viaje, lista) -> copia.put(viaje, List.copyOf(lista)));
         this.retrasosPorViaje = Map.copyOf(copia);
+        this.retrasosPorFecha = Map.of();
+    }
+
+    /** Sustituye la instantánea de retrasos GTFS-RT, agrupada por fecha de servicio. */
+    public void reemplazarRetrasosPorFecha(Map<LocalDate, Map<String, List<RetrasoParada>>> nuevos) {
+        Map<LocalDate, Map<String, List<RetrasoParada>>> copiaFechas = new HashMap<>();
+        nuevos.forEach((fecha, porViaje) -> {
+            Map<String, List<RetrasoParada>> copiaViajes = new HashMap<>();
+            porViaje.forEach((viaje, lista) -> copiaViajes.put(viaje, List.copyOf(lista)));
+            copiaFechas.put(fecha, Map.copyOf(copiaViajes));
+        });
+        this.retrasosPorFecha = Map.copyOf(copiaFechas);
+        Map<String, List<RetrasoParada>> retrasosActuales = copiaFechas.get(
+                LocalDate.now(ZoneId.of("Europe/Madrid")));
+        if (retrasosActuales == null && !copiaFechas.isEmpty()) {
+            retrasosActuales = copiaFechas.values().iterator().next();
+        }
+        this.retrasosPorViaje = retrasosActuales == null ? Map.of() : retrasosActuales;
+    }
+
+    /** Indica que la API entregó una instantánea para esa fecha y que puede usarse en rutas. */
+    public boolean hayRetrasosTiempoReal(LocalDate fechaServicio) {
+        if (!horariosTiempoRealActivos || fechaServicio == null) return false;
+        Map<String, List<RetrasoParada>> retrasos = retrasosPorFecha.get(fechaServicio);
+        return retrasos != null && !retrasos.isEmpty();
+    }
+
+    /** Retraso GTFS-RT de llegada en una parada, o cero si no hay dato aplicable. */
+    public int getRetrasoLlegadaEnParada(String tripId, String stopId, LocalDate fechaServicio) {
+        return getRetrasoTiempoReal(tripId, stopId, fechaServicio, true);
+    }
+
+    /** Retraso GTFS-RT de salida en una parada, o cero si no hay dato aplicable. */
+    public int getRetrasoSalidaEnParada(String tripId, String stopId, LocalDate fechaServicio) {
+        return getRetrasoTiempoReal(tripId, stopId, fechaServicio, false);
+    }
+
+    private int getRetrasoTiempoReal(String tripId, String stopId, LocalDate fechaServicio, boolean llegada) {
+        if (!hayRetrasosTiempoReal(fechaServicio) || tripId == null || stopId == null) return 0;
+        Map<String, List<RetrasoParada>> porViaje = retrasosPorFecha.get(fechaServicio);
+        List<RetrasoParada> datos = porViaje.get(tripId);
+        if (datos == null) {
+            for (Map.Entry<String, List<RetrasoParada>> entrada : porViaje.entrySet()) {
+                String clave = entrada.getKey();
+                if (clave.endsWith(tripId) || clave.contains(tripId) || tripId.contains(clave)) {
+                    datos = entrada.getValue();
+                    break;
+                }
+            }
+        }
+        if (datos == null || datos.isEmpty()) return 0;
+
+        List<ParadaHorario> paradas = new ArrayList<>(getRutaDeViaje(tripId));
+        paradas.sort(Comparator.comparingInt(ParadaHorario::getStopSequence));
+        int objetivo = -1;
+        for (int i = 0; i < paradas.size(); i++) {
+            if (stopId.equals(paradas.get(i).getStopId())) { objetivo = i; break; }
+        }
+        if (objetivo < 0) return 0;
+
+        List<RetrasoParada> ordenados = new ArrayList<>(datos);
+        ordenados.sort(Comparator.comparingInt(r -> posicionEnViaje(r, paradas)));
+        Integer arrastrado = null;
+        for (RetrasoParada retraso : ordenados) {
+            int posicion = posicionEnViaje(retraso, paradas);
+            if (posicion < 0 || posicion > objetivo) continue;
+            if (retraso.retrasoSegundos() == null && retraso.retrasoLlegadaSegundos() == null
+                    && retraso.retrasoSalidaSegundos() == null) {
+                arrastrado = null; // NO_DATA detiene el arrastre de datos anteriores
+                continue;
+            }
+            if (retraso.retrasoSegundos() != null) {
+                arrastrado = retraso.retrasoSegundos();
+            } else if (posicion == objetivo) {
+                if (retraso.retrasoLlegadaSegundos() != null) {
+                    arrastrado = retraso.retrasoLlegadaSegundos();
+                }
+                if (!llegada && retraso.retrasoSalidaSegundos() != null) {
+                    arrastrado = retraso.retrasoSalidaSegundos();
+                }
+                return arrastrado == null ? 0 : arrastrado;
+            } else {
+                if (retraso.retrasoLlegadaSegundos() != null) arrastrado = retraso.retrasoLlegadaSegundos();
+                if (retraso.retrasoSalidaSegundos() != null) arrastrado = retraso.retrasoSalidaSegundos();
+            }
+        }
+        return arrastrado == null ? 0 : arrastrado;
     }
 
     /**
@@ -186,7 +276,10 @@ public class RedTransporte {
             int pos = posicionEnViaje(r, paradas);
             if (pos >= 0 && pos <= objetivo && pos >= posElegido) { elegido = r; posElegido = pos; }
         }
-        return (elegido == null || elegido.retrasoSegundos() == null) ? 0 : elegido.retrasoSegundos();
+        if (elegido == null) return 0;
+        if (elegido.retrasoSegundos() != null) return elegido.retrasoSegundos();
+        if (elegido.retrasoLlegadaSegundos() != null) return elegido.retrasoLlegadaSegundos();
+        return elegido.retrasoSalidaSegundos() == null ? 0 : elegido.retrasoSalidaSegundos();
     }
     
     /**
@@ -200,7 +293,11 @@ public class RedTransporte {
     public int getRetrasoViajeSegundos(String tripId) {
         List<RetrasoParada> datos = tripId == null ? null : retrasosPorViaje.get(tripId);
         if (datos == null) return 0;
-        for (RetrasoParada r : datos) if (r.retrasoSegundos() != null) return r.retrasoSegundos();
+        for (RetrasoParada r : datos) {
+            if (r.retrasoSegundos() != null) return r.retrasoSegundos();
+            if (r.retrasoLlegadaSegundos() != null) return r.retrasoLlegadaSegundos();
+            if (r.retrasoSalidaSegundos() != null) return r.retrasoSalidaSegundos();
+        }
         return 0;
     }
 

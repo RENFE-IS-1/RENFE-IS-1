@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import modelo.Estacion;
 import modelo.Linea;
 import modelo.ParadaHorario;
+import modelo.RetrasoParada;
 import modelo.ServicioCalendario;
 import modelo.Transbordo;
 import modelo.Viaje;
@@ -89,6 +91,59 @@ class ServicioBuscadorRutasTest {
         assertEquals("C1", rutas.get(0).getTramos().get(0).getLinea().getShortName());
         assertEquals("C2", rutas.get(0).getTramos().get(1).getLinea().getShortName());
         assertEquals(LocalDateTime.of(2026, 10, 26, 8, 45), rutas.get(0).getFechaHoraLlegada());
+    }
+
+    /** La API puede hacer viable un tren que ya salió según el GTFS, y la ruta muestra sus horas reales. */
+    @Test
+    void aplicaRetrasosRenfeAlSeleccionarElTrenYMostrarLaRuta() {
+        RedTransporte red = crearRedDirecta();
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of("T1", List.of(
+                new RetrasoParada("A", 1, null, null, 300),
+                new RetrasoParada("B", 2, null, 300, null)))));
+        red.setHorariosTiempoRealActivos(true);
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 8, 2));
+
+        assertEquals(1, rutas.size());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 5), rutas.get(0).getTramos().get(0).getFechaHoraSalida());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 35), rutas.get(0).getFechaHoraLlegada());
+    }
+
+    /** Un retraso de llegada invalida el enlace GTFS; un retraso del siguiente tren puede rescatarlo. */
+    @Test
+    void usaHorasRealesParaDecidirSiSeLlegaAlTransbordo() {
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        RedTransporte red = crearRedConTransbordo(8 * 3600 + 25 * 60, null);
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of("T1", List.of(
+                new RetrasoParada("B", 2, null, 300, null)))));
+        red.setHorariosTiempoRealActivos(true);
+
+        assertTrue(new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("C"),
+                LocalDateTime.of(2026, 10, 26, 7, 0)).isEmpty());
+
+        red.reemplazarRetrasosPorFecha(Map.of(dia, Map.of(
+                "T1", List.of(new RetrasoParada("B", 2, null, 300, null)),
+                "T2", List.of(new RetrasoParada("B", 1, null, null, 180)))));
+        var rutas = new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("C"),
+                LocalDateTime.of(2026, 10, 26, 7, 0));
+
+        assertEquals(1, rutas.size());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 28), rutas.get(0).getTramos().get(1).getFechaHoraSalida());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 48), rutas.get(0).getFechaHoraLlegada());
+    }
+
+    /** Los datos de un start_date no deben cambiar rutas del mismo trip_id en otro día. */
+    @Test
+    void noAplicaRetrasosRenfeAUnaFechaDeServicioDistinta() {
+        RedTransporte red = crearRedDirecta();
+        red.reemplazarRetrasosPorFecha(Map.of(LocalDate.of(2026, 10, 25), Map.of("T1", List.of(
+                new RetrasoParada("A", 1, null, null, 300)))));
+        red.setHorariosTiempoRealActivos(true);
+
+        assertTrue(new ServicioBuscadorRutas(red).buscarRutas(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 8, 2)).isEmpty());
     }
 
     /** GTFS puede permitir una conexión inferior al fallback de dos minutos. */

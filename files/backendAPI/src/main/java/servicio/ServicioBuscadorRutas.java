@@ -518,8 +518,8 @@ public class ServicioBuscadorRutas {
             if (!ph.getStopId().equals(desde)) continue;
             ParadaHorario bajada = paradaPosterior(viaje, ph.getStopSequence(), hasta);
             if (bajada == null) continue;
-            LocalDateTime sal = inicioDia.plusSeconds(ph.getDepartureTime());
-            LocalDateTime lleg = inicioDia.plusSeconds(bajada.getArrivalTime());
+            LocalDateTime sal = salidaReal(viaje, ph, inicioDia);
+            LocalDateTime lleg = llegadaReal(viaje, bajada, inicioDia);
             if (saleNoAntes != null && sal.isBefore(saleNoAntes)) continue;
             if (llegaNoDespues != null && lleg.isAfter(llegaNoDespues)) continue;
             return new TrenElegido(sal, lleg, l, viaje, inicioDia);
@@ -557,15 +557,18 @@ public class ServicioBuscadorRutas {
         TrenElegido mejor = null;
         for (LocalDate dia = noAntes.toLocalDate().minusDays(1); !dia.isAfter(limite.toLocalDate()); dia = dia.plusDays(1)) {
             LocalDateTime inicioDia = dia.atStartOfDay();
+            boolean tiempoReal = red.hayRetrasosTiempoReal(dia);
             long desdeSeg = Duration.between(inicioDia, noAntes).getSeconds();
             long hastaSeg = Duration.between(inicioDia, limite).getSeconds();
             // Se recorre hacia atrás desde la hora límite: el primer tren válido es casi siempre el
             // buscado, y se para cuando ya ninguno puede salir más tarde que el mejor encontrado.
-            for (int i = primeraLlegadaDesde(horarios, hastaSeg + 1) - 1; i >= 0; i--) {
+            int inicio = tiempoReal ? horarios.size() - 1 : primeraLlegadaDesde(horarios, hastaSeg + 1) - 1;
+            for (int i = inicio; i >= 0; i--) {
                 ParadaHorario ph = horarios.get(i);
-                if (ph.getArrivalTime() < desdeSeg - MARGEN_PARADA_SEG) break;
-                if (mejor != null && inicioDia.plusSeconds(ph.getArrivalTime() + MARGEN_PARADA_SEG).isBefore(mejor.salida())) break;
-                if (ph.getDepartureTime() < desdeSeg || ph.getDepartureTime() > hastaSeg) continue;
+                if (!tiempoReal && ph.getArrivalTime() < desdeSeg - MARGEN_PARADA_SEG) break;
+                if (!tiempoReal && mejor != null
+                        && inicioDia.plusSeconds(ph.getArrivalTime() + MARGEN_PARADA_SEG).isBefore(mejor.salida())) break;
+                if (!tiempoReal && (ph.getDepartureTime() < desdeSeg || ph.getDepartureTime() > hastaSeg)) continue;
 
                 Viaje v = red.getViaje(ph.getTripId());
                 if (v == null) continue;
@@ -573,10 +576,11 @@ public class ServicioBuscadorRutas {
                 if (l == null || !l.getShortName().equals(linea)) continue;
                 if (!red.isServicioActivo(v.getServiceId(), dia)) continue;
                 ParadaHorario bajada = paradaPosterior(v.getId(), ph.getStopSequence(), hasta);
-                if (bajada == null || bajada.getArrivalTime() > hastaSeg) continue;
+                if (bajada == null || (!tiempoReal && bajada.getArrivalTime() > hastaSeg)) continue;
 
-                LocalDateTime sal = inicioDia.plusSeconds(ph.getDepartureTime());
-                LocalDateTime lleg = inicioDia.plusSeconds(bajada.getArrivalTime());
+                LocalDateTime sal = salidaReal(v.getId(), ph, inicioDia);
+                LocalDateTime lleg = llegadaReal(v.getId(), bajada, inicioDia);
+                if (tiempoReal && (sal.isBefore(noAntes) || sal.isAfter(limite) || lleg.isAfter(limite))) continue;
                 if (trenSiguiente != null) {
                     int minimo = tiempoMinimoTransbordo(
                             new TrenElegido(sal, lleg, l, v.getId(), inicioDia), trenSiguiente, paradaTransbordo);
@@ -609,12 +613,15 @@ public class ServicioBuscadorRutas {
         for (int desfase = -1; desfase <= 1; desfase++) {
             LocalDate diaServicio = listo.toLocalDate().plusDays(desfase);
             LocalDateTime inicioDia = diaServicio.atStartOfDay();
+            boolean tiempoReal = red.hayRetrasosTiempoReal(diaServicio);
             long umbral = Duration.between(inicioDia, listo).getSeconds(); // segundos del día de servicio
 
-            for (int i = primeraLlegadaDesde(horarios, umbral - MARGEN_PARADA_SEG); i < horarios.size(); i++) {
+            int inicio = tiempoReal ? 0 : primeraLlegadaDesde(horarios, umbral - MARGEN_PARADA_SEG);
+            for (int i = inicio; i < horarios.size(); i++) {
                 ParadaHorario ph = horarios.get(i);
-                if (mejor != null && !inicioDia.plusSeconds(ph.getArrivalTime()).isBefore(mejor.llegada())) break;
-                if (ph.getDepartureTime() < umbral) continue;
+                if (!tiempoReal && mejor != null
+                        && !inicioDia.plusSeconds(ph.getArrivalTime()).isBefore(mejor.llegada())) break;
+                if (!tiempoReal && ph.getDepartureTime() < umbral) continue;
 
                 Viaje v = red.getViaje(ph.getTripId());
                 if (v == null) continue;
@@ -624,8 +631,9 @@ public class ServicioBuscadorRutas {
                 ParadaHorario bajada = paradaPosterior(v.getId(), ph.getStopSequence(), hasta);
                 if (bajada == null) continue;
 
-                LocalDateTime salida = inicioDia.plusSeconds(ph.getDepartureTime());
-                LocalDateTime llegada = inicioDia.plusSeconds(bajada.getArrivalTime());
+                LocalDateTime salida = salidaReal(v.getId(), ph, inicioDia);
+                LocalDateTime llegada = llegadaReal(v.getId(), bajada, inicioDia);
+                if (tiempoReal && salida.isBefore(listo)) continue;
                 if (trenAnterior != null) {
                     TrenElegido candidato = new TrenElegido(salida, llegada, l, v.getId(), inicioDia);
                     int minimo = tiempoMinimoTransbordo(trenAnterior, candidato, paradaTransbordo);
@@ -637,6 +645,16 @@ public class ServicioBuscadorRutas {
             }
         }
         return mejor;
+    }
+
+    private LocalDateTime salidaReal(String viaje, ParadaHorario parada, LocalDateTime inicioDia) {
+        int retraso = red.getRetrasoSalidaEnParada(viaje, parada.getStopId(), inicioDia.toLocalDate());
+        return inicioDia.plusSeconds(parada.getDepartureTime() + retraso);
+    }
+
+    private LocalDateTime llegadaReal(String viaje, ParadaHorario parada, LocalDateTime inicioDia) {
+        int retraso = red.getRetrasoLlegadaEnParada(viaje, parada.getStopId(), inicioDia.toLocalDate());
+        return inicioDia.plusSeconds(parada.getArrivalTime() + retraso);
     }
 
     /** Primera posición de la lista (ordenada por llegada) con llegada mayor o igual que {@code segundos}. */

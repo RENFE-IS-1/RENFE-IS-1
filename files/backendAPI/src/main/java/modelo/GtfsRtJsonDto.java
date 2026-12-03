@@ -119,9 +119,13 @@ public class GtfsRtJsonDto {
     public static class Trip {
         @JsonProperty("trip_id") @JsonAlias("tripId")
         private String tripId;
+        @JsonProperty("start_date") @JsonAlias("startDate")
+        private String startDate;
 
         public String getTripId() { return tripId; }
         public void setTripId(String tripId) { this.tripId = tripId; }
+        public String getStartDate() { return startDate; }
+        public void setStartDate(String startDate) { this.startDate = startDate; }
     }
 
     public static class StopTimeUpdate {
