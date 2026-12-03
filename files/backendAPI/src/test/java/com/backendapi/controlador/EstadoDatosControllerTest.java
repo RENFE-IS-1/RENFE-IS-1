@@ -58,7 +58,7 @@ class EstadoDatosControllerTest {
                 new ActualizadorHorarios.Configuracion("https://renfe-pruebas.test/gtfs.zip", false, 7, 7, 2, 1, 0.5), reloj);
         RutasController rutas = new RutasController(red, new BuscadorEstaciones(red), new ConsultaLlegadas(red),
                 new ServicioBuscadorRutas(red));
-        return MockMvcBuilders.standaloneSetup(new EstadoDatosController(actualizador), rutas)
+        return MockMvcBuilders.standaloneSetup(new EstadoDatosController(actualizador, null), rutas)
                 .addMappedInterceptors(new String[]{"/api/rutas", "/api/estaciones/*/llegadas"},
                         new AvisoHorariosInterceptor(actualizador))
                 .build();

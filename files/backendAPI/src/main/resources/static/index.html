@@ -28,7 +28,7 @@
             position: absolute;
             inset: 0;
             background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
-            background-size: 18px 18px;
+            background-size: 18px 18px;mostrarIncidenciasEnRutas(rutas)
             pointer-events: none;
         }
         .renfe-red {
@@ -185,11 +185,11 @@
                     </svg>
                 </div>
                 <div>
-                    <div class="flex items-center gap-2">
+                   <div class="flex flex-wrap items-center gap-2">
                         <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-none">Cercanías Madrid</h1>
-                        <span class="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-black/25 text-white px-2.5 py-0.5 rounded-full border border-white/15">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            En vivo
+                        <span id="badge-tiempo-real" class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-black/25 text-white px-2.5 py-0.5 rounded-full border border-white/15">
+                            <span id="punto-tiempo-real" class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+                            <span id="texto-tiempo-real">Comprobando tiempo real...</span>
                         </span>
                     </div>
                     <p class="text-xs text-red-100/90 mt-1 font-medium">Red de Movilidad Ferroviaria · Horarios y Tiempo Real</p>
@@ -1809,7 +1809,13 @@
                 mostrarIncidenciasEnRutas(rutas);
             } catch (err) {
                 header.classList.add('hidden');
-                container.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center font-bold text-sm"><i class="fa-solid fa-triangle-exclamation mr-2"></i>${err.message}</div>`;
+                container.innerHTML = `
+                    <div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center text-sm space-y-3" role="alert">
+                        <p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-2"></i>${escaparHtml(err.message || 'Error al buscar rutas.')}</p>
+                        <button type="button" onclick="buscarRutas()" class="text-xs bg-white hover:bg-red-100 border border-red-200 text-red-700 px-3.5 py-1.5 rounded-lg font-bold transition">
+                            <i class="fa-solid fa-rotate-right mr-1"></i>Reintentar
+                        </button>
+                    </div>`;
             } finally {
                 rutaEnCurso = false;
                 botonBuscar.disabled = false;
@@ -4373,10 +4379,47 @@
                 // Si no se puede comprobar no se enseña nada: las rutas dirán si hay algún error
             }
         }
+     // --- US-032: Indicador de última actualización y estado del tiempo real ---
+        let ultimaSyncRtMs = null;
+        let rtActivo = false;
 
+        async function refrescarEstadoTiempoReal() {
+            try {
+                const resp = await fetch('/api/estado-tiempo-real');
+                if (!resp.ok) throw new Error();
+                const data = await resp.json();
+                rtActivo = Boolean(data.activo);
+                ultimaSyncRtMs = data.ultimaActualizacionMs;
+            } catch (_) {
+                rtActivo = false;
+            }
+            pintarBadgeTiempoReal();
+        }
+
+        function pintarBadgeTiempoReal() {
+            const badge = document.getElementById('badge-tiempo-real');
+            const punto = document.getElementById('punto-tiempo-real');
+            const texto = document.getElementById('texto-tiempo-real');
+            if (!badge || !punto || !texto) return;
+
+            if (!rtActivo || !ultimaSyncRtMs) {
+                badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-amber-500/25 text-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300/40';
+                punto.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
+                texto.textContent = 'Sin datos en vivo · Horarios teóricos';
+                return;
+            }
+
+            const segundos = Math.max(0, Math.floor((Date.now() - ultimaSyncRtMs) / 1000));
+            badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-black/25 text-white px-2.5 py-0.5 rounded-full border border-white/15';
+            punto.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+            texto.textContent = `En vivo · Actualizado hace ${segundos}s`;
+        }
         document.addEventListener('DOMContentLoaded', async () => {
             comprobarEstadoHorarios();
             setInterval(comprobarEstadoHorarios, 30 * 60 * 1000); // cada media hora
+            refrescarEstadoTiempoReal();
+            setInterval(refrescarEstadoTiempoReal, 15000);
+            setInterval(pintarBadgeTiempoReal, 1000);
             inicializarFechaHoraRuta();
             document.getElementById('fechaRuta').addEventListener('input', () => establecerErrorRuta('fechaRuta', 'errorFechaRuta', ''));
             document.getElementById('horaRuta').addEventListener('input', () => establecerErrorRuta('horaRuta', 'errorHoraRuta', ''));
