@@ -9,27 +9,15 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import modelo.TipoTituloTransporte;
 
-/**
- * Precio del billete sencillo de Cercanías Madrid (US-034).
- *
- * Renfe no cobra por kilómetros sino por zonas: el precio depende del número de zonas atravesadas
- * en el viaje. Pasar dos veces por la misma zona no la cuenta dos veces, y los transbordos entre
- * líneas de Cercanías no se pagan aparte: es un único billete para todo el viaje.
- *
- * Las zonas son anillos concéntricos: 0 (almendra central), A, B1, B2, B3, C1 y C2. Como el tren no
- * puede saltar un anillo, las zonas atravesadas son todas las que hay entre la más interior y la más
- * exterior de las estaciones por las que pasa (origen, intermedias y destino). Por ejemplo, de
- * Aeropuerto T4 (B2) a Atocha (0) se atraviesan 0, A, B1 y B2: 4 zonas, aunque no haya parada en B1.
- * Por eso se miran también las estaciones intermedias: de Parla (B2) a Alcobendas (B1) el tren pasa
- * por Sol (0), así que son 4 zonas y no 2. La Zona Verde
- * (tramo de la C9 hasta Cotos) tiene su propio billete. La zona de cada estación está en
- * {@code tarifas/zonas_cercanias.csv}.
- */
 public class TarifasCercanias {
 
     /** Precio del billete sencillo según el número de zonas: índice 1 = 1 zona, ..., 7 = 7 zonas. */
     static final double[] PRECIO_POR_ZONAS = {0, 1.70, 1.70, 1.85, 2.60, 3.40, 4.05, 5.50};
+
+    /** Precio por viaje del Bonotren (10 viajes) según el número de zonas. */
+    static final double[] PRECIO_BONOTREN_POR_ZONAS = {0, 1.00, 1.00, 1.15, 1.65, 2.15, 2.60, 3.45};
 
     /** Billete de la Zona Verde (C9), que se suma si el viaje usa esa línea. */
     static final double PRECIO_ZONA_VERDE = 8.70;
@@ -47,8 +35,25 @@ public class TarifasCercanias {
     /** Zona de cada estación por su stop_id del GTFS ("V" = Zona Verde). */
     private final Map<String, String> zonaPorEstacion;
 
-    /** Precio calculado: número de zonas y euros. */
-    public record Tarifa(int zonas, boolean zonaVerde, double precio) {}
+    /** Precio calculado (US-034 + US-027). */
+    public record Tarifa(
+            int zonas,
+            boolean zonaVerde,
+            double precio,
+            String tituloTransporte,
+            String soporteTarjeta,
+            String ambitoZonal,
+            String coronaAbonoRequerida
+    ) {
+        /** Constructor de compatibilidad con US-034. */
+        public Tarifa(int zonas, boolean zonaVerde, double precio) {
+            this(zonas, zonaVerde, precio,
+                    TipoTituloTransporte.BILLETE_SENCILLO.getNombre(),
+                    TipoTituloTransporte.BILLETE_SENCILLO.getTarjetaSoporte(),
+                    zonaVerde ? "Zona Verde (C-9)" : zonas + (zonas == 1 ? " zona" : " zonas"),
+                    zonaVerde ? "Zona C2 / Zona Verde" : "Consultar CRTM");
+        }
+    }
 
     TarifasCercanias(Map<String, String> zonaPorEstacion) {
         this.zonaPorEstacion = zonaPorEstacion;
@@ -65,34 +70,77 @@ public class TarifasCercanias {
         return stopId == null ? null : zonaPorEstacion.get(stopId.trim());
     }
 
-    /**
-     * Precio de un viaje.
-     *
-     * @param estacionesEnZonas estaciones por las que pasa el viaje fuera de la Zona Verde (origen,
-     *                          intermedias y destino de cada tramo en tren)
-     * @param usaZonaVerde      si algún tramo va en la C9
-     * @return la tarifa, o null si alguna estación no tiene zona conocida (mejor no dar un precio
-     *         que dar uno inventado)
-     */
+    /** Método original US-034 (Billete Sencillo por defecto). */
     public Tarifa calcular(Collection<String> estacionesEnZonas, boolean usaZonaVerde) {
+        return calcular(estacionesEnZonas, usaZonaVerde, TipoTituloTransporte.BILLETE_SENCILLO);
+    }
+
+    /**
+     * Calcula precio, ámbito zonal y corona de abono requerida según el título (US-027).
+     */
+    public Tarifa calcular(Collection<String> estacionesEnZonas, boolean usaZonaVerde, TipoTituloTransporte titulo) {
+        TipoTituloTransporte tituloEfectivo = (titulo != null) ? titulo : TipoTituloTransporte.BILLETE_SENCILLO;
+
         int interior = Integer.MAX_VALUE;
         int exterior = -1;
         for (String estacion : estacionesEnZonas) {
             String zona = zonaDe(estacion);
-            if (zona == null) return null;
-            int anillo = ZONAS.indexOf(zona); // -1 para la Zona Verde, que se cobra aparte
+            if (zona == null) continue;
+            int anillo = ZONAS.indexOf(zona);
             if (anillo < 0) continue;
             interior = Math.min(interior, anillo);
             exterior = Math.max(exterior, anillo);
         }
+
         int numeroZonas = exterior < 0 ? 0 : exterior - interior + 1;
         if (numeroZonas == 0 && !usaZonaVerde) return null;
-        double precio = numeroZonas == 0 ? 0 : PRECIO_POR_ZONAS[numeroZonas];
-        if (usaZonaVerde) precio += PRECIO_ZONA_VERDE;
-        return new Tarifa(numeroZonas, usaZonaVerde, Math.round(precio * 100) / 100.0);
+
+        // 1. Ámbito zonal del trayecto (ej: "Zona A", "Zona 0 - B2", "Zona Verde (C-9)")
+        String ambitoZonal;
+        if (numeroZonas == 0 && usaZonaVerde) {
+            ambitoZonal = "Zona Verde (C-9)";
+        } else {
+            String zInt = ZONAS.get(interior);
+            String zExt = ZONAS.get(exterior);
+            String base = zInt.equals(zExt) ? "Zona " + zInt : "Zona " + zInt + " - " + zExt;
+            ambitoZonal = usaZonaVerde ? base + " + Zona Verde (C-9)" : base;
+        }
+
+        // 2. Corona mínima requerida para Abono Transportes CRTM (en CRTM el anillo 0 forma parte de Zona A)
+        String coronaAbono;
+        if (usaZonaVerde) {
+            coronaAbono = "Zona C2 / Zona Verde";
+        } else {
+            String zExt = ZONAS.get(exterior);
+            coronaAbono = "0".equals(zExt) ? "Zona A" : "Zona " + zExt;
+        }
+
+        // 3. Precio según el título de transporte elegido
+        double precio;
+        switch (tituloEfectivo) {
+            case ABONO_TRANSPORTES -> precio = 0.0;
+            case BONOTREN -> {
+                precio = numeroZonas == 0 ? 0 : PRECIO_BONOTREN_POR_ZONAS[numeroZonas];
+                if (usaZonaVerde) precio += PRECIO_ZONA_VERDE;
+            }
+            default -> {
+                precio = numeroZonas == 0 ? 0 : PRECIO_POR_ZONAS[numeroZonas];
+                if (usaZonaVerde) precio += PRECIO_ZONA_VERDE;
+            }
+        }
+
+        return new Tarifa(
+                numeroZonas,
+                usaZonaVerde,
+                Math.round(precio * 100) / 100.0,
+                tituloEfectivo.getNombre(),
+                tituloEfectivo.getTarjetaSoporte(),
+                ambitoZonal,
+                coronaAbono
+        );
     }
 
-    /** Lee el CSV de zonas del classpath. Lo necesitamos al arrancar; sin él no se muestran precios. */
+    /** Lee el CSV de zonas del classpath. */
     private static Map<String, String> leerZonas() {
         Map<String, String> zonas = new HashMap<>();
         try (InputStream in = TarifasCercanias.class.getResourceAsStream(RECURSO)) {

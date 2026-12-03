@@ -1,6 +1,7 @@
 package com.backendapi.modelo;
 
 import jakarta.persistence.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,15 @@ public class Usuario {
     private Boolean avisosActivos;
     private Boolean consentimientoAvisosEmail;
 
+    // --- US-027: Tarjeta y título de transporte del viajero ---
+    private String tarjetaSoporte;
+    private String tipoTituloTransporte;
+    private String zonaValidezTitulo;
+    private String trayectoOrigenTitulo;
+    private String trayectoDestinoTitulo;
+    private LocalDate fechaCaducidadTitulo;
+    private Boolean avisosTituloActivos;
+
     public Usuario() {}
 
     public Usuario(String nombre, String email, String passwordHash, RolUsuario rol, boolean aceptaPrivacidad) {
@@ -85,4 +95,27 @@ public class Usuario {
         this.avisosActivos = activos;
         this.consentimientoAvisosEmail = activos;
     }
+
+    // --- Getters y Setters US-027 ---
+    public String getTarjetaSoporte() { return tarjetaSoporte; }
+    public void setTarjetaSoporte(String tarjetaSoporte) { this.tarjetaSoporte = tarjetaSoporte; }
+
+    public String getTipoTituloTransporte() { return tipoTituloTransporte; }
+    public void setTipoTituloTransporte(String tipoTituloTransporte) { this.tipoTituloTransporte = tipoTituloTransporte; }
+
+    public String getZonaValidezTitulo() { return zonaValidezTitulo; }
+    public void setZonaValidezTitulo(String zonaValidezTitulo) { this.zonaValidezTitulo = zonaValidezTitulo; }
+
+    public String getTrayectoOrigenTitulo() { return trayectoOrigenTitulo; }
+    public void setTrayectoOrigenTitulo(String trayectoOrigenTitulo) { this.trayectoOrigenTitulo = trayectoOrigenTitulo; }
+
+    public String getTrayectoDestinoTitulo() { return trayectoDestinoTitulo; }
+    public void setTrayectoDestinoTitulo(String trayectoDestinoTitulo) { this.trayectoDestinoTitulo = trayectoDestinoTitulo; }
+
+    public LocalDate getFechaCaducidadTitulo() { return fechaCaducidadTitulo; }
+    public void setFechaCaducidadTitulo(LocalDate fechaCaducidadTitulo) { this.fechaCaducidadTitulo = fechaCaducidadTitulo; }
+
+    /** Por defecto los avisos de validez están activos salvo que el usuario los desactive explícitamente. */
+    public boolean isAvisosTituloActivos() { return !Boolean.FALSE.equals(avisosTituloActivos); }
+    public void setAvisosTituloActivos(Boolean avisosTituloActivos) { this.avisosTituloActivos = avisosTituloActivos; }
 }

@@ -15,6 +15,10 @@ public class Ruta {
     private int zonas;
     private boolean zonaVerde;
     private LocalDateTime ultimaActualizacionTiempoReal;
+    private String tituloTransporte;
+    private String soporteTarjeta;
+    private String ambitoZonal;
+    private String coronaAbonoRequerida;
 
     public Ruta() {
         this.tramos = new ArrayList<>();
@@ -49,6 +53,21 @@ public class Ruta {
         this.zonas = zonas;
         this.zonaVerde = zonaVerde;
     }
+    public void setTarifa(double precio, int zonas, boolean zonaVerde,
+            String tituloTransporte, String soporteTarjeta,
+            String ambitoZonal, String coronaAbonoRequerida) {
+    		setTarifa(precio, zonas, zonaVerde);
+    		this.tituloTransporte = tituloTransporte;
+    		this.soporteTarjeta = soporteTarjeta;
+    		this.ambitoZonal = ambitoZonal;
+    		this.coronaAbonoRequerida = coronaAbonoRequerida;
+    }
+    
+    public String getTituloTransporte() { return tituloTransporte; }
+    public String getSoporteTarjeta() { return soporteTarjeta; }
+    public String getAmbitoZonal() { return ambitoZonal; }
+    public String getCoronaAbonoRequerida() { return coronaAbonoRequerida; }
+    
 
     /** Fecha y hora de salida del primer tramo (null si los tramos no llevan fecha). */
     public LocalDateTime getFechaHoraSalida() {

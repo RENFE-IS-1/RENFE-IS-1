@@ -28,7 +28,7 @@
             position: absolute;
             inset: 0;
             background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
-            background-size: 18px 18px;mostrarIncidenciasEnRutas(rutas)
+            background-size: 18px 18px;
             pointer-events: none;
         }
         .renfe-red {
@@ -462,28 +462,19 @@
                     <datalist id="mapaListaEstaciones"></datalist>
                     <div id="mapaFiltros" class="mapa-filtros" role="group" aria-label="Líneas visibles en el mapa"></div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2 mb-3">
-                <span class="text-xs font-semibold text-slate-500 mr-1">Capas en vivo:</span>
-                <button type="button" id="btnToggleTrenes" data-activo="true" onclick="alternarFiltroTrenes('trenes')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-emerald-600 text-white shadow-sm">
-                    <span class="w-2 h-2 rounded-full bg-white"></span>
-                    <span>Trenes en vivo</span>
-                </button>
-                <button type="button" id="btnToggleRetrasos" data-activo="true" onclick="alternarFiltroTrenes('retrasos')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-[#E2001A] text-white shadow-sm">
-                    <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-                    <span>Destacar retrasos</span>
-                </button>
-            </div>
-    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-        <input type="checkbox" id="toggleMostrarTrenes" checked onchange="aplicarFiltrosVisualesTrenes()" class="rounded text-red-600 focus:ring-red-500">
-        <span>Mostrar trenes en tiempo real</span>
-    </label>
-    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-        <input type="checkbox" id="toggleMostrarRetrasos" checked onchange="aplicarFiltrosVisualesTrenes()" class="rounded text-red-600 focus:ring-red-500">
-        <span>Destacar retrasos (aura roja)</span>
-    </label>
-</div>
+               <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <span class="text-xs font-semibold text-slate-500 mr-1">Capas en vivo:</span>
+                    <button type="button" id="btnToggleTrenes" data-activo="true" onclick="alternarFiltroTrenes('trenes')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-emerald-600 text-white shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-white"></span>
+                        <span>Trenes en vivo</span>
+                    </button>
+                    <button type="button" id="btnToggleRetrasos" data-activo="true" onclick="alternarFiltroTrenes('retrasos')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-[#E2001A] text-white shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                        <span>Destacar retrasos</span>
+                    </button>
+                </div>
                 <div class="schematic-map rounded-2xl border border-slate-200 p-2">
                     <div id="mapaLienzo" class="mapa-lienzo">
                         <div id="mapaSvg" role="region" aria-label="Mapa de Cercanías Madrid">
@@ -879,7 +870,81 @@
                     <div id="bloqueAvisosLineas" class="mt-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-xs"></div>
                     <p id="mensajeLineasFrecuentes" class="hidden mt-2 text-xs font-semibold" role="status"></p>
                 </div>
+<!-- Tarjeta y Título de Transporte (US-027) -->
+                <div class="border-t border-slate-100 pt-4">
+                    <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                        <i class="fa-solid fa-id-card text-emerald-600"></i> Mi Tarjeta y Título de Transporte
+                    </h3>
+                    <p id="resumenTituloUsuario" class="text-xs text-slate-600 mb-2"></p>
+                    <form onsubmit="event.preventDefault(); guardarTituloTransporteUsuario();" class="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2.5 text-xs">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label for="tituloTarjetaSoporte" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tarjeta soporte</label>
+                                <select id="tituloTarjetaSoporte" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg">
+                                    <option value="Tarjeta Transporte Público (CRTM)">Tarjeta Transporte Público (CRTM)</option>
+                                    <option value="+Renfe & Tú personalizada">+Renfe & Tú personalizada</option>
+                                    <option value="+Renfe & Tú no personalizada">+Renfe & Tú no personalizada</option>
+                                    <option value="Tarjeta Multi">Tarjeta Multi</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="tituloTipo" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Título cargado</label>
+                                <select id="tituloTipo" onchange="actualizarCamposTituloFormulario()" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg">
+                                    <option value="ABONO_TRANSPORTES">Abono Transportes</option>
+                                    <option value="BONOTREN">Bonotren (10 viajes)</option>
+                                    <option value="IDA_REGRESO">Billete Ida y Regreso</option>
+                                    <option value="BILLETE_SENCILLO">Billete Sencillo</option>
+                                </select>
+                            </div>
+                        </div>
 
+                        <div id="bloqueZonaTitulo" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label for="tituloZonaValidez" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Zona máxima cubierta</label>
+                                <select id="tituloZonaValidez" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg">
+                                    <option value="">Sin zona configurada</option>
+                                    <option value="0">Zona 0 (Almendra central)</option>
+                                    <option value="A">Zona A</option>
+                                    <option value="B1">Zona B1</option>
+                                    <option value="B2">Zona B2</option>
+                                    <option value="B3">Zona B3</option>
+                                    <option value="C1">Zona C1</option>
+                                    <option value="C2">Zona C2 (Toda la red)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="tituloCaducidad" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Válido hasta (caducidad)</label>
+                                <input type="date" id="tituloCaducidad" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg">
+                            </div>
+                        </div>
+
+                        <div id="bloqueTrayectoTitulo" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                                <label for="tituloTrayectoOrigen" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Estación origen título</label>
+                                <input type="text" id="tituloTrayectoOrigen" placeholder="Ej: Atocha" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg">
+                            </div>
+                            <div>
+                                <label for="tituloTrayectoDestino" class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Estación destino título</label>
+                                <input type="text" id="tituloTrayectoDestino" placeholder="Ej: Alcalá de Henares" class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg">
+                            </div>
+                        </div>
+
+                        <label class="flex items-center gap-2 text-slate-700 cursor-pointer pt-1">
+                            <input type="checkbox" id="tituloAvisosActivos" checked class="accent-[#E2001A]">
+                            <span>Mostrar avisos de cobertura y caducidad al buscar rutas</span>
+                        </label>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <button type="submit" class="px-3 py-1.5 rounded-lg renfe-red text-white font-bold hover:opacity-90 transition">
+                                <i class="fa-solid fa-floppy-disk mr-1"></i>Guardar título
+                            </button>
+                            <button type="button" id="btnEliminarTituloUsuario" onclick="eliminarTituloTransporteUsuario()" class="hidden px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold transition">
+                                <i class="fa-solid fa-trash-can mr-1"></i>Quitar título
+                            </button>
+                        </div>
+                        <p id="mensajeTituloUsuario" class="hidden font-semibold" role="status"></p>
+                    </form>
+                </div>
                 <!-- Acciones de cuenta (US-013) -->
                 <div class="pt-4 border-t border-slate-100 flex flex-wrap justify-between gap-2">
                     <button type="button" onclick="cerrarSesionUsuario()"
@@ -960,15 +1025,16 @@
             }
         }
 
-        // ====================================================================================
-        // GESTIÓN DE SESIÓN, FAVORITOS Y RUTAS GUARDADAS (EP-08: US-013, US-014, US-015)
+     // ====================================================================================
+        // GESTIÓN DE SESIÓN, FAVORITOS Y RUTAS GUARDADAS (EP-08: US-013, US-014, US-015, US-027)
         // ====================================================================================
         let sesionUsuario = {
             token: localStorage.getItem('renfe_token') || null,
             usuario: JSON.parse(localStorage.getItem('renfe_usuario') || 'null'),
             favoritas: [],
             rutas: [],
-            lineas: { lineas: [], avisosActivos: false, consentimientoAvisosEmail: false }
+            lineas: { lineas: [], avisosActivos: false, consentimientoAvisosEmail: false },
+            titulo: { configurado: false, avisosActivos: true }
         };
         let focoAnteriorModalUsuario = null;
 
@@ -1011,14 +1077,16 @@
                 sesionUsuario.usuario = await resPerfil.json();
                 localStorage.setItem('renfe_usuario', JSON.stringify(sesionUsuario.usuario));
 
-                const [resFav, resRut, resLin] = await Promise.all([
+                const [resFav, resRut, resLin, resTit] = await Promise.all([
                     fetch('/api/usuarios/favoritos', { headers: headersAuth() }),
                     fetch('/api/usuarios/rutas', { headers: headersAuth() }),
-                    fetch('/api/usuarios/lineas', { headers: headersAuth() })
+                    fetch('/api/usuarios/lineas', { headers: headersAuth() }),
+                    fetch('/api/usuarios/titulo', { headers: headersAuth() })
                 ]);
                 if (resFav.ok) sesionUsuario.favoritas = await resFav.json();
                 if (resRut.ok) sesionUsuario.rutas = await resRut.json();
                 if (resLin.ok) sesionUsuario.lineas = await resLin.json();
+                if (resTit.ok) sesionUsuario.titulo = await resTit.json();
             } catch (_) { /* sin conexión */ }
             actualizarBotonHeaderUsuario();
             cargarIncidenciasMisLineas();
@@ -1026,7 +1094,8 @@
 
         function limpiarSesionLocal() {
             sesionUsuario = { token: null, usuario: null, favoritas: [], rutas: [],
-                lineas: { lineas: [], avisosActivos: false, consentimientoAvisosEmail: false } };
+                lineas: { lineas: [], avisosActivos: false, consentimientoAvisosEmail: false },
+                titulo: { configurado: false, avisosActivos: true } };
             localStorage.removeItem('renfe_token');
             localStorage.removeItem('renfe_usuario');
             actualizarBotonHeaderUsuario();
@@ -1227,6 +1296,155 @@
             }
 
             renderizarLineasFrecuentes();
+            renderizarTituloTransporteUsuario();
+        }
+
+        // ====================================================================================
+        // TARJETA Y TÍTULO DE TRANSPORTE DEL VIAJERO (US-027)
+        // ====================================================================================
+        const ORDEN_ZONAS_MADRID = ['0', 'A', 'B1', 'B2', 'B3', 'C1', 'C2'];
+
+        function actualizarCamposTituloFormulario() {
+            const tipo = document.getElementById('tituloTipo')?.value;
+            const esTrayecto = tipo === 'BONOTREN' || tipo === 'IDA_REGRESO';
+            document.getElementById('bloqueTrayectoTitulo')?.classList.toggle('hidden', !esTrayecto);
+        }
+
+        function renderizarTituloTransporteUsuario() {
+            const t = sesionUsuario.titulo || { configurado: false, avisosActivos: true };
+            const resumen = document.getElementById('resumenTituloUsuario');
+            const btnEliminar = document.getElementById('btnEliminarTituloUsuario');
+            if (!resumen) return;
+
+            if (!t.configurado) {
+                resumen.innerHTML = '<span class="text-slate-400 italic">No tienes ninguna tarjeta ni título guardado. Configúralo para comprobar si tus rutas están cubiertas.</span>';
+                btnEliminar?.classList.add('hidden');
+            } else {
+                const ambito = t.zonaValidez ? `Zona ${escaparHtml(t.zonaValidez)}`
+                    : (t.trayectoOrigen && t.trayectoDestino ? `${escaparHtml(t.trayectoOrigen)} ↔ ${escaparHtml(t.trayectoDestino)}` : 'Sin ámbito configurado');
+                const cad = t.fechaCaducidad ? ` · Caduca: ${escaparHtml(t.fechaCaducidad)}` : '';
+                resumen.innerHTML = `Guardado: <strong>${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))}</strong> (${escaparHtml(t.tarjetaSoporte)}) · <strong>${ambito}</strong>${cad}`;
+                btnEliminar?.classList.remove('hidden');
+            }
+
+            if (t.tarjetaSoporte) document.getElementById('tituloTarjetaSoporte').value = t.tarjetaSoporte;
+            if (t.tipoTitulo) document.getElementById('tituloTipo').value = t.tipoTitulo;
+            document.getElementById('tituloZonaValidez').value = t.zonaValidez || '';
+            document.getElementById('tituloTrayectoOrigen').value = t.trayectoOrigen || '';
+            document.getElementById('tituloTrayectoDestino').value = t.trayectoDestino || '';
+            document.getElementById('tituloCaducidad').value = t.fechaCaducidad || '';
+            document.getElementById('tituloAvisosActivos').checked = t.avisosActivos !== false;
+            actualizarCamposTituloFormulario();
+        }
+
+        async function guardarTituloTransporteUsuario() {
+            const msg = document.getElementById('mensajeTituloUsuario');
+            const body = {
+                tarjetaSoporte: document.getElementById('tituloTarjetaSoporte').value,
+                tipoTitulo: document.getElementById('tituloTipo').value,
+                zonaValidez: document.getElementById('tituloZonaValidez').value || null,
+                trayectoOrigen: document.getElementById('tituloTrayectoOrigen').value.trim() || null,
+                trayectoDestino: document.getElementById('tituloTrayectoDestino').value.trim() || null,
+                fechaCaducidad: document.getElementById('tituloCaducidad').value || null,
+                avisosActivos: document.getElementById('tituloAvisosActivos').checked
+            };
+            try {
+                const res = await fetch('/api/usuarios/titulo', {
+                    method: 'PUT',
+                    headers: headersAuth(),
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'No se pudo guardar el título.');
+                sesionUsuario.titulo = data;
+                renderizarTituloTransporteUsuario();
+                msg.textContent = 'Tarjeta y título guardados correctamente.';
+                msg.className = 'text-emerald-700 font-semibold';
+                if (ultimaBusquedaRutas.origen && ultimaBusquedaRutas.destino) buscarRutas();
+            } catch (e) {
+                msg.textContent = e.message;
+                msg.className = 'text-red-700 font-semibold';
+            }
+        }
+
+        async function eliminarTituloTransporteUsuario() {
+            const res = await fetch('/api/usuarios/titulo', { method: 'DELETE', headers: headersAuth() });
+            if (res.ok) {
+                sesionUsuario.titulo = await res.json();
+                renderizarTituloTransporteUsuario();
+                const msg = document.getElementById('mensajeTituloUsuario');
+                msg.textContent = 'Título eliminado de tu cuenta.';
+                msg.className = 'text-slate-600 font-semibold';
+                if (ultimaBusquedaRutas.origen && ultimaBusquedaRutas.destino) buscarRutas();
+            }
+        }
+
+        /** Evalúa si la ruta está cubierta por el título guardado del usuario (US-027 criterios 4, 5, 6 y 8). */
+        function evaluarCoberturaTituloUsuario(ruta, fechaViaje) {
+            const t = sesionUsuario.titulo;
+            if (!sesionUsuario.token || !t || !t.configurado || t.avisosActivos === false) return '';
+
+            const diaConsulta = fechaViaje || fechaActualRutaMadrid();
+            if (t.fechaCaducidad && diaConsulta > t.fechaCaducidad) {
+                return `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
+                    <i class="fa-solid fa-calendar-xmark mt-0.5 text-red-600"></i>
+                    <div><strong>Título caducado (${escaparHtml(t.fechaCaducidad)}):</strong> Tu ${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))} no está vigente para la fecha del viaje. Esta ruta no está cubierta.</div>
+                </div>`;
+            }
+
+            if (t.tipoTitulo === 'ABONO_TRANSPORTES') {
+                if (!t.zonaValidez) {
+                    return `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
+                        <i class="fa-solid fa-circle-exclamation mt-0.5 text-amber-600"></i>
+                        <div><strong>Zona no configurada:</strong> Indica la zona máxima de tu Abono Transportes en tu perfil para comprobar si cubre este trayecto.</div>
+                    </div>`;
+                }
+                if (!ruta.precioDisponible || !ruta.coronaAbonoRequerida) {
+                    return `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
+                        <i class="fa-solid fa-circle-info mt-0.5 text-amber-600"></i>
+                        <div><strong>Cobertura no verificable:</strong> No hay información tarifaria suficiente para confirmar si tu Abono Zona ${escaparHtml(t.zonaValidez)} cubre todo el itinerario.</div>
+                    </div>`;
+                }
+                const idxUsuario = ORDEN_ZONAS_MADRID.indexOf(t.zonaValidez.toUpperCase());
+                const idxRequerida = ORDEN_ZONAS_MADRID.indexOf(ruta.coronaAbonoRequerida.toUpperCase());
+                if (idxUsuario >= 0 && idxRequerida >= 0 && idxUsuario < idxRequerida) {
+                    const tramosTren = (ruta.tramos || []).filter(tr => !tr.tramoAPie);
+                    const tramoFinal = tramosTren[tramosTren.length - 1];
+                    const detalleTramo = tramoFinal
+                        ? `Tramo afectado hacia <strong>${escaparHtml(tramoFinal.destino?.nombre || 'destino')}</strong> (${escaparHtml(tramoFinal.linea?.shortName || 'Cercanías')}).`
+                        : '';
+                    return `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
+                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600"></i>
+                        <div>
+                            <strong>Ruta fuera de tu zona de validez:</strong> Tienes configurado un <strong>Abono Zona ${escaparHtml(t.zonaValidez)}</strong>, pero este viaje llega hasta <strong>Zona ${escaparHtml(ruta.coronaAbonoRequerida)}</strong>. ${detalleTramo} Necesitas un billete o suplemento hasta Zona ${escaparHtml(ruta.coronaAbonoRequerida)}.
+                        </div>
+                    </div>`;
+                }
+                return `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs flex items-center gap-2" role="status">
+                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                    <div><strong>Trayecto cubierto al 100 %</strong> por tu <strong>Abono Transportes Zona ${escaparHtml(t.zonaValidez)}</strong> (${escaparHtml(t.tarjetaSoporte)}). Coste adicional: <strong>0,00 €</strong>.</div>
+                </div>`;
+            }
+
+            if ((t.tipoTitulo === 'BONOTREN' || t.tipoTitulo === 'IDA_REGRESO') && t.trayectoOrigen && t.trayectoDestino) {
+                const origRuta = sinTildes(ruta.tramos?.[0]?.origen?.nombre || '');
+                const destRuta = sinTildes(ruta.tramos?.[ruta.tramos.length - 1]?.destino?.nombre || '');
+                const origTit = sinTildes(t.trayectoOrigen);
+                const destTit = sinTildes(t.trayectoDestino);
+                const coincide = (origRuta.includes(origTit) && destRuta.includes(destTit)) || (origRuta.includes(destTit) && destRuta.includes(origTit));
+                if (!coincide) {
+                    return `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
+                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600"></i>
+                        <div><strong>Trayecto no cubierto por tu ${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))}:</strong> Tu título es válido para <strong>${escaparHtml(t.trayectoOrigen)} ↔ ${escaparHtml(t.trayectoDestino)}</strong>, pero esta ruta discurre entre <strong>${escaparHtml(ruta.tramos?.[0]?.origen?.nombre || 'origen')}</strong> y <strong>${escaparHtml(ruta.tramos?.[ruta.tramos.length - 1]?.destino?.nombre || 'destino')}</strong>.</div>
+                    </div>`;
+                }
+                return `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs flex items-center gap-2" role="status">
+                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                    <div><strong>Trayecto cubierto</strong> por tu <strong>${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))}</strong> (${escaparHtml(t.tarjetaSoporte)}).</div>
+                </div>`;
+            }
+
+            return '';
         }
 
         // ==========================================
@@ -1681,10 +1899,13 @@
             header.classList.add('hidden');
 
             try {
-                const parametros = new URLSearchParams({
+            	const parametros = new URLSearchParams({
                     origen, destino, criterio, modo,
                     salida: `${fecha}T${hora}:00`
                 });
+                if (sesionUsuario.token && sesionUsuario.titulo?.configurado && sesionUsuario.titulo?.tipoTitulo) {
+                    parametros.set('titulo', sesionUsuario.titulo.tipoTitulo);
+                }
                 const res = await fetch(`/api/rutas?${parametros.toString()}`);
                 
                 if (!res.ok) {
@@ -1759,6 +1980,10 @@
                     const precio = r.precioDisponible ? r.precioTotal.toFixed(2).replace('.', ',') + ' €' : 'No disponible';
                     const detallePrecio = !r.precioDisponible ? ''
                         : (r.zonas ? `${r.zonas} ${r.zonas === 1 ? 'zona' : 'zonas'}` : '') + (r.zonaVerde ? (r.zonas ? ' + ' : '') + 'Zona Verde' : '');
+                    const titulo = r.tituloTransporte ? escaparHtml(r.tituloTransporte) : '';
+                    const soporte = r.soporteTarjeta ? escaparHtml(r.soporteTarjeta) : '';
+                    const ambito = r.ambitoZonal ? escaparHtml(r.ambitoZonal) : '';
+                    const corona = r.coronaAbonoRequerida ? escaparHtml(r.coronaAbonoRequerida) : '';
                     const transbordos = r.numeroTransbordos || 0;
                     const hSalida = r.fechaHoraSalida ? extraeHora(r.fechaHoraSalida) : (r.tramos && r.tramos[0] ? r.tramos[0].horaSalida : '--:--');
                     const hLlegada = r.fechaHoraLlegada ? extraeHora(r.fechaHoraLlegada) : (r.tramos && r.tramos[r.tramos.length-1] ? r.tramos[r.tramos.length-1].horaLlegada : '--:--');
@@ -1794,12 +2019,21 @@
                                     <span class="w-2 h-2 rounded-full bg-[#E2001A]"></span>
                                 </div>
                                 <div class="text-right">
-                                    <span class="text-[11px] text-slate-400 font-semibold uppercase block">Llegada</span>
-                                    <span class="text-lg font-extrabold text-slate-800">${hLlegada}</span>
-                                </div>
+                                <span class="text-[11px] text-slate-400 font-semibold uppercase block">Llegada</span>
+                                <span class="text-lg font-extrabold text-slate-800">${hLlegada}</span>
                             </div>
-                            <div id="avisos-ruta-${idx}"></div>
-                            <div class="border-t border-slate-100 pt-3 space-y-2">
+                        </div>
+                        ${(titulo || soporte || ambito || corona) ? `
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 bg-slate-50/70 border border-slate-100 rounded-xl px-3 py-2">
+                            <i class="fa-solid fa-ticket text-emerald-600" aria-hidden="true"></i>
+                            ${titulo ? `<span><strong>Título:</strong> ${titulo}</span>` : ''}
+                            ${soporte ? `<span>· <strong>Soporte:</strong> ${soporte}</span>` : ''}
+                            ${ambito ? `<span>· <strong>Ámbito:</strong> ${ambito}</span>` : ''}
+                            ${corona ? `<span class="ml-auto inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 text-[#E2001A] font-bold">Abono ${corona}</span>` : ''}
+                        </div>` : ''}
+                        ${evaluarCoberturaTituloUsuario(r, fecha)}
+                        <div id="avisos-ruta-${idx}"></div>
+                        <div class="border-t border-slate-100 pt-3 space-y-2">
                                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido <span class="normal-case font-medium tracking-normal">· pulsa un tramo para ver sus paradas</span></p>
                                 ${renderTramosDetalle(r.tramos)}
                             </div>
@@ -2518,7 +2752,6 @@
                 svg.setAttribute('aria-label', 'Mapa interactivo de líneas de Cercanías Madrid');
                 prepararInteraccionesMapa(svg);
                 iniciarMapaInteractivo(svg);
-                iniciarTrenesMapa();
                 iniciarTrenesMapa();
                 contenedor.dataset.rendered = 'true';
             } catch (error) {

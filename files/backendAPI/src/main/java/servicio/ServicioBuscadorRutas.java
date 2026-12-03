@@ -5,6 +5,7 @@ import modelo.Linea;
 import modelo.MotivoSinRuta;
 import modelo.ParadaHorario;
 import modelo.Ruta;
+import modelo.TipoTituloTransporte;
 import modelo.Tramo;
 import modelo.Transbordo;
 import modelo.Viaje;
@@ -19,29 +20,6 @@ import java.util.*;
 
 /**
  * Búsqueda de rutas entre dos estaciones sobre los recorridos reales de los trenes.
- *
- * <p><b>Modelo.</b> Los viajes del GTFS con la misma línea y la misma secuencia de estaciones
- * forman un <i>recorrido</i>. Con un tren se va de A a B si algún recorrido pasa por A y después
- * por B. La duración de cada tramo sale de los horarios de un viaje real de ese recorrido. Los
- * transbordos a pie de transfers.txt son tramos "A pie" con su tiempo oficial.
- *
- * <p><b>Algoritmo.</b>
- * <ol>
- *   <li>Se calcula, por rondas hacia atrás desde el destino, cuántos tramos (trenes o
- *       transbordos a pie) hacen falta como mínimo desde cada estación ({@code trenesHasta}).
- *       Para el origen da el mínimo de tramos de cualquier ruta, como el BFS anterior.</li>
- *   <li>Se enumeran las rutas que usan ese mínimo o uno más, con una búsqueda en profundidad que
- *       descarta los caminos que ya no pueden llegar dentro de ese límite (poda con
- *       {@code trenesHasta}) y los que llegan a una estación con los mismos tramos y la misma
- *       última línea que otro camino igual de rápido o más.</li>
- *   <li>Las rutas se agrupan por secuencia de líneas (por ejemplo "C3 → C7") y de cada grupo se
- *       queda la más rápida según los tiempos de viaje. Se toman hasta {@code MAX_CANDIDATAS}.</li>
- *   <li>A cada candidata se le asignan trenes reales que circulan ese día (calendario GTFS):
- *       primero los que dan la llegada más temprana y después, hacia atrás, los que salen más
- *       tarde sin retrasar esa llegada (ver {@link #programar}).</li>
- *   <li>Se ofrecen todas las de menos tramos y, con un tramo más, solo las que llegan al menos
- *       {@code AHORRO_MINIMO} minutos antes. Se ordenan por hora de llegada.</li>
- * </ol>
  */
 public class ServicioBuscadorRutas {
     /** Espera de reserva cuando GTFS no proporciona una regla para ese cambio concreto. */
@@ -82,8 +60,7 @@ public class ServicioBuscadorRutas {
     private final Map<String, Map<String, List<ParadaHorario>>> horariosPorEstacionYLinea = new HashMap<>();
     /**
      * block_id -> viajes del bloque ordenados por hora de salida. Dos viajes seguidos del mismo
-     * bloque los hace el mismo tren sin que el viajero se baje: por ejemplo, la C2 que llega de
-     * Guadalajara a Chamartín y sigue como C8b hasta Cercedilla.
+     * bloque los hace el mismo tren sin que el viajero se baje.
      */
     private final Map<String, List<String>> viajesPorBloque = new HashMap<>();
 
@@ -132,10 +109,9 @@ public class ServicioBuscadorRutas {
         void explorar(String x, int trenes, int minutos, int ultimoRecorrido, boolean vieneAPie) {
             if (++pasos > MAX_PASOS_BUSQUEDA) return;
 
-            // En tren. Si se acaba de caminar, ese tramo ya contiene el tiempo de transferencia.
             for (int[] rp : recorridosPorEstacion.getOrDefault(x, List.of())) {
-                if (rp[0] == ultimoRecorrido) continue; // bajarse y volver a subir al mismo tren no aporta nada
-                if (!activo[rp[0]]) continue;          // ese recorrido no tiene trenes estos días
+                if (rp[0] == ultimoRecorrido) continue;
+                if (!activo[rp[0]]) continue;
                 Recorrido r = recorridos.get(rp[0]);
                 int espera = 0;
                 if (trenes > 0 && !vieneAPie) {
@@ -155,7 +131,6 @@ public class ServicioBuscadorRutas {
                 }
             }
 
-            // A pie (no se encadenan dos tramos a pie)
             if (!vieneAPie) {
                 for (Transbordo tb : red.getTransbordosDesde(x)) {
                     if (tb.getTransferType() < 0 || tb.getTransferType() > 2) continue;
@@ -172,8 +147,6 @@ public class ServicioBuscadorRutas {
         }
 
         private void avanzar(Paso paso, String y, int trenes, int minutos, int recorrido, boolean aPie) {
-            // Si ya se llegó a y con los mismos tramos y la misma última línea en menos o igual
-            // tiempo, este camino no puede dar nada mejor: se descarta.
             String linea = aPie ? "a pie" : recorridos.get(recorrido).linea.getShortName();
             String estado = y + "|" + trenes + "|" + linea;
             Integer mejor = mejorEstado.get(estado);
@@ -191,7 +164,6 @@ public class ServicioBuscadorRutas {
             camino.removeLast();
         }
 
-        /** Guarda la ruta actual si es la más rápida con su secuencia de líneas. */
         private void registrar(int trenes, int minutos) {
             StringBuilder clave = new StringBuilder();
             for (Paso p : camino) {
@@ -217,7 +189,6 @@ public class ServicioBuscadorRutas {
         }
         this.red = red;
         this.tiempoTransbordoPredeterminadoSegundos = tiempoTransbordoPredeterminadoSegundos;
-        // US-033: si llegan horarios nuevos, los índices se vuelven a construir en la siguiente búsqueda
         red.alCambiarHorarios(this::reiniciarIndices);
     }
 
@@ -239,27 +210,27 @@ public class ServicioBuscadorRutas {
         return buscarRutas(origen, destino, LocalDateTime.of(LocalDate.now(ZONA_MADRID), horaSalida));
     }
 
-    /**
-     * Rutas saliendo a partir de la fecha y hora indicadas, con los trenes reales que circulan ese
-     * día. Se devuelven ordenadas por hora de llegada (la primera es la que llega antes).
-     */
+    /** Rutas saliendo a partir de la fecha y hora indicadas (Billete Sencillo por defecto). */
     public List<Ruta> buscarRutas(Estacion origen, Estacion destino, LocalDateTime salida) {
-        // Con el cerrojo de lectura, un cambio de horarios (US-033) espera a que acabe la búsqueda
-        return red.leerHorarios(() -> buscarRutasConHorarios(origen, destino, salida));
+        return buscarRutas(origen, destino, salida, TipoTituloTransporte.BILLETE_SENCILLO);
     }
 
-    /** Rutas que llegan como máximo a la fecha y hora indicadas, con GTFS y retrasos Renfe activos. */
+    /** Rutas saliendo a partir de la fecha y hora indicadas con el título de transporte elegido (US-027). */
+    public List<Ruta> buscarRutas(Estacion origen, Estacion destino, LocalDateTime salida, TipoTituloTransporte titulo) {
+        return red.leerHorarios(() -> buscarRutasConHorarios(origen, destino, salida, titulo));
+    }
+
+    /** Rutas que llegan como máximo a la fecha y hora indicadas (Billete Sencillo por defecto). */
     public List<Ruta> buscarRutasLlegadaAntes(Estacion origen, Estacion destino, LocalDateTime limiteLlegada) {
-        return red.leerHorarios(() -> buscarRutasLlegadaAntesConHorarios(origen, destino, limiteLlegada));
+        return buscarRutasLlegadaAntes(origen, destino, limiteLlegada, TipoTituloTransporte.BILLETE_SENCILLO);
     }
 
-    /**
-     * US-022, criterio 7: explica por qué una búsqueda entre dos estaciones no ha dado rutas. Se
-     * llama solo cuando la búsqueda ha vuelto vacía; distingue si las estaciones no están conectadas,
-     * si los horarios no cubren la fecha, si las líneas no circulan ese día o si es la hora.
-     *
-     * @param fechaHora hora de salida (o de llegada, en "llegar antes de") de la búsqueda
-     */
+    /** Rutas que llegan como máximo a la fecha y hora indicadas con el título de transporte elegido (US-027). */
+    public List<Ruta> buscarRutasLlegadaAntes(Estacion origen, Estacion destino, LocalDateTime limiteLlegada, TipoTituloTransporte titulo) {
+        return red.leerHorarios(() -> buscarRutasLlegadaAntesConHorarios(origen, destino, limiteLlegada, titulo));
+    }
+
+    /** US-022, criterio 7: explica por qué una búsqueda entre dos estaciones no ha dado rutas. */
     public MotivoSinRuta motivoSinRuta(Estacion origen, Estacion destino, LocalDateTime fechaHora) {
         if (origen == null || destino == null || origen.getId().equals(destino.getId())) {
             return MotivoSinRuta.MISMA_ESTACION;
@@ -284,27 +255,23 @@ public class ServicioBuscadorRutas {
         });
     }
 
-    private List<Ruta> buscarRutasConHorarios(Estacion origen, Estacion destino, LocalDateTime salida) {
+    private List<Ruta> buscarRutasConHorarios(Estacion origen, Estacion destino, LocalDateTime salida, TipoTituloTransporte titulo) {
         List<Ruta> opciones = new ArrayList<>();
         if (origen == null || destino == null || salida == null
                 || origen.getId().equals(destino.getId())) return opciones;
         construirRecorridos();
 
-        // Recorridos con algún tren entre el día anterior (trenes que pasan de medianoche) y el
-        // siguiente. Si con ellos no sale ninguna ruta (por ejemplo, un viernes por la noche con
-        // recorridos de entre semana que el sábado ya no existen), se repite solo con los del día
-        // siguiente.
         LocalDate dia = salida.toLocalDate();
-        List<RutaProgramada> elegidas = buscarEnDias(origen, destino, salida, dia.minusDays(1), dia.plusDays(1));
+        List<RutaProgramada> elegidas = buscarEnDias(origen, destino, salida, dia.minusDays(1), dia.plusDays(1), false, titulo);
         if (elegidas.isEmpty()) {
-            elegidas = buscarEnDias(origen, destino, salida, dia.plusDays(1), dia.plusDays(1));
+            elegidas = buscarEnDias(origen, destino, salida, dia.plusDays(1), dia.plusDays(1), false, titulo);
         }
         for (RutaProgramada rp : elegidas) opciones.add(rp.ruta());
         return opciones;
     }
 
     private List<Ruta> buscarRutasLlegadaAntesConHorarios(Estacion origen, Estacion destino,
-                                                           LocalDateTime limiteLlegada) {
+                                                           LocalDateTime limiteLlegada, TipoTituloTransporte titulo) {
         List<Ruta> opciones = new ArrayList<>();
         if (origen == null || destino == null || limiteLlegada == null
                 || origen.getId().equals(destino.getId())) return opciones;
@@ -312,24 +279,18 @@ public class ServicioBuscadorRutas {
 
         LocalDate dia = limiteLlegada.toLocalDate();
         List<RutaProgramada> elegidas = buscarEnDias(origen, destino, limiteLlegada,
-                dia.minusDays(2), dia, true);
+                dia.minusDays(2), dia, true, titulo);
         for (RutaProgramada ruta : elegidas) opciones.add(ruta.ruta());
         return opciones;
     }
 
-    /** Búsqueda completa usando solo los recorridos que circulan entre esas dos fechas. */
-    private List<RutaProgramada> buscarEnDias(Estacion origen, Estacion destino, LocalDateTime salida,
-                                              LocalDate desdeDia, LocalDate hastaDia) {
-        return buscarEnDias(origen, destino, salida, desdeDia, hastaDia, false);
-    }
-
     private List<RutaProgramada> buscarEnDias(Estacion origen, Estacion destino, LocalDateTime referencia,
-                                              LocalDate desdeDia, LocalDate hastaDia, boolean llegarAntes) {
-        // 1. Combinaciones de líneas y estaciones de transbordo posibles (sin horarios)
+                                              LocalDate desdeDia, LocalDate hastaDia, boolean llegarAntes,
+                                              TipoTituloTransporte titulo) {
         boolean[] activo = recorridosActivos(desdeDia, hastaDia);
         Map<String, Integer> trenesHasta = calcularTrenesHasta(destino.getId(), activo);
         Integer minimoTrenes = trenesHasta.get(origen.getId());
-        if (minimoTrenes == null) return List.of(); // no hay forma de llegar
+        if (minimoTrenes == null) return List.of();
         int minimo = minimoTrenes;
 
         Busqueda b = new Busqueda(destino.getId(), trenesHasta, Math.min(minimo + 1, MAX_TRENES), activo);
@@ -339,21 +300,18 @@ public class ServicioBuscadorRutas {
         List<String> candidatas = new ArrayList<>(b.mejorPorLineas.keySet());
         candidatas.sort(Comparator.comparingInt((String k) -> b.tiempoPorLineas.get(k))
                 .thenComparingInt(k -> b.trenesPorLineas.get(k))
-                .thenComparing(k -> k)); // desempate fijo, para que el orden no dependa del HashMap
+                .thenComparing(k -> k));
 
-        // 2. Se asignan trenes reales a las candidatas, de la más rápida a la más lenta, hasta tener
-        //    MAX_CANDIDATAS con trenes (las que no tienen trenes a esa hora o ese día no cuentan)
         List<RutaProgramada> programadas = new ArrayList<>();
         for (int i = 0; i < candidatas.size() && i < MAX_INTENTOS && programadas.size() < MAX_CANDIDATAS; i++) {
             String k = candidatas.get(i);
             RutaProgramada rp = llegarAntes
-                    ? programarAntes(b.mejorPorLineas.get(k), referencia, b.trenesPorLineas.get(k), k)
-                    : programar(b.mejorPorLineas.get(k), referencia, b.trenesPorLineas.get(k), k);
+                    ? programarAntes(b.mejorPorLineas.get(k), referencia, b.trenesPorLineas.get(k), k, titulo)
+                    : programar(b.mejorPorLineas.get(k), referencia, b.trenesPorLineas.get(k), k, MAX_REINTENTOS, titulo);
             if (rp != null) programadas.add(rp);
         }
         if (programadas.isEmpty()) return List.of();
 
-        // 3. Todas las de menos tramos; con un tramo más, solo si llegan claramente antes
         LocalDateTime mejorLlegadaMinimo = LocalDateTime.MAX;
         LocalDateTime mejorLlegada = LocalDateTime.MAX;
         for (RutaProgramada rp : programadas) {
@@ -364,7 +322,6 @@ public class ServicioBuscadorRutas {
         for (RutaProgramada rp : programadas) {
             boolean aceptable = rp.tramos() == minimo || mejorLlegadaMinimo == LocalDateTime.MAX
                     || !rp.llegada().isAfter(mejorLlegadaMinimo.minusMinutes(AHORRO_MINIMO));
-            // Una opción que llega mucho después que la mejor no es una alternativa real
             boolean cercana = !rp.llegada().isAfter(mejorLlegada.plusMinutes(MAX_RETRASO_MINUTOS));
             if (aceptable && cercana) elegidas.add(rp);
         }
@@ -391,10 +348,6 @@ public class ServicioBuscadorRutas {
     /** Ruta con trenes concretos, más los datos necesarios para ordenarla. */
     private record RutaProgramada(Ruta ruta, LocalDateTime llegada, int tramos, String clave) {}
 
-    /**
-     * Tren concreto elegido para un tramo. {@code viaje} y {@code inicioDia} (medianoche del día de
-     * servicio) son null en los tramos a pie.
-     */
     private record TrenElegido(LocalDateTime salida, LocalDateTime llegada, Linea linea,
                                String viaje, LocalDateTime inicioDia) {
         TrenElegido(LocalDateTime salida, LocalDateTime llegada, Linea linea) {
@@ -402,28 +355,8 @@ public class ServicioBuscadorRutas {
         }
     }
 
-    /**
-     * Asigna trenes reales a la combinación en dos pasadas:
-     * <ol>
-     *   <li><b>Ida:</b> cada tramo toma el tren que llega antes, saliendo después de la hora pedida
-     *       (o de la llegada anterior más el tiempo mínimo aplicable de transfers.txt). Así se obtiene la
-     *       hora de llegada más temprana posible con estas líneas.</li>
-     *   <li><b>Vuelta:</b> desde el último tramo hacia el primero, cada uno se cambia por el tren que
-     *       sale más tarde sin retrasar la llegada final. Evita esperas inútiles: de noche, en vez
-     *       de coger el último tren y esperar horas a que abra el siguiente servicio, se propone
-     *       salir con el primero de la mañana.</li>
-     * </ol>
-     * Si aun así queda una espera de más de {@code MAX_ESPERA_MINUTOS} en un transbordo (cierre
-     * nocturno: coger el último tren y esperar horas al primero de la mañana), se vuelve a programar
-     * saliendo después del primer tren elegido.
-     *
-     * <p>Devuelve null si algún tramo no tiene tren (fuera del periodo de los horarios cargados).
-     */
-    private RutaProgramada programar(List<Paso> pasos, LocalDateTime salida, int tramos, String clave) {
-        return programar(pasos, salida, tramos, clave, MAX_REINTENTOS);
-    }
-
-    private RutaProgramada programar(List<Paso> pasos, LocalDateTime salida, int tramos, String clave, int reintentos) {
+    private RutaProgramada programar(List<Paso> pasos, LocalDateTime salida, int tramos, String clave,
+                                     int reintentos, TipoTituloTransporte titulo) {
         int n = pasos.size();
         TrenElegido[] ida = new TrenElegido[n];
         LocalDateTime t = salida.withSecond(0).withNano(0);
@@ -434,7 +367,6 @@ public class ServicioBuscadorRutas {
             } else {
                 TrenElegido trenAnterior = i > 0 && pasos.get(i - 1).recorrido() >= 0 ? ida[i - 1] : null;
                 ida[i] = siguienteTren(lineaDe(p), p.desde(), p.hasta(), t, trenAnterior, p.desde());
-                // Si el tren anterior sigue como esta línea (mismo bloque), no hay que bajarse
                 TrenElegido mismo = (i > 0) ? continuacion(ida[i - 1], lineaDe(p), p.desde(), p.hasta()) : null;
                 if (mismo != null && !mismoTren(ida[i - 1], mismo, p.desde())) mismo = null;
                 if (mismo != null && (ida[i] == null || !mismo.llegada().isAfter(ida[i].llegada()))) ida[i] = mismo;
@@ -454,13 +386,13 @@ public class ServicioBuscadorRutas {
                 TrenElegido mismo = (i < n - 1) ? anterior(elegidos[i + 1], lineaDe(p), p.desde(), p.hasta()) : null;
                 if (mismo != null && !mismoTren(mismo, elegidos[i + 1], p.hasta())) mismo = null;
                 if (mismo != null && !mismo.salida().isBefore(ida[i].salida())) {
-                    elegidos[i] = mismo; // el mismo tren que el tramo siguiente
+                    elegidos[i] = mismo;
                 } else {
                     TrenElegido trenSiguiente = i + 1 < n && pasos.get(i + 1).recorrido() >= 0
                             ? elegidos[i + 1] : null;
                     TrenElegido tarde = ultimoTren(lineaDe(p), p.desde(), p.hasta(), ida[i].salida(), limite,
                             trenSiguiente, p.hasta());
-                    elegidos[i] = (tarde != null) ? tarde : ida[i]; // el de la ida siempre cumple
+                    elegidos[i] = (tarde != null) ? tarde : ida[i];
                 }
             }
             limite = elegidos[i].salida();
@@ -469,9 +401,6 @@ public class ServicioBuscadorRutas {
         for (int i = 1; i < n; i++) {
             long espera = Duration.between(elegidos[i - 1].llegada(), elegidos[i].salida()).toMinutes();
             if (espera > MAX_ESPERA_MINUTOS) {
-                // Nunca se ofrece una ruta con una espera así: se sale después o se descarta.
-                // Se vuelve a salir justo a tiempo para el tren de después del hueco: su salida menos
-                // lo que se tarda hasta llegar a esa estación y el tiempo de transbordo.
                 if (reintentos == 0) return null;
                 Duration hastaElHueco = Duration.between(elegidos[0].salida(), elegidos[i - 1].llegada());
                 int minimoTransbordo = pasos.get(i - 1).recorrido() >= 0 && pasos.get(i).recorrido() >= 0
@@ -479,16 +408,17 @@ public class ServicioBuscadorRutas {
                         : 0;
                 LocalDateTime nuevaSalida = elegidos[i].salida().minus(hastaElHueco).minusSeconds(minimoTransbordo);
                 if (!nuevaSalida.isAfter(elegidos[0].salida())) nuevaSalida = elegidos[0].salida().plusMinutes(1);
-                return programar(pasos, nuevaSalida, tramos, clave, reintentos - 1);
+                return programar(pasos, nuevaSalida, tramos, clave, reintentos - 1, titulo);
             }
         }
 
-        Ruta ruta = construirRuta(pasos, elegidos);
+        Ruta ruta = construirRuta(pasos, elegidos, titulo);
         return new RutaProgramada(ruta, llegadaFinal, tramos, clave);
     }
 
     /** Elige hacia atrás los trenes más tardíos que permiten llegar antes del límite. */
-    private RutaProgramada programarAntes(List<Paso> pasos, LocalDateTime limiteLlegada, int tramos, String clave) {
+    private RutaProgramada programarAntes(List<Paso> pasos, LocalDateTime limiteLlegada, int tramos,
+                                          String clave, TipoTituloTransporte titulo) {
         int n = pasos.size();
         if (n == 0) return null;
         TrenElegido[] elegidos = new TrenElegido[n];
@@ -523,14 +453,14 @@ public class ServicioBuscadorRutas {
         LocalDateTime llegada = elegidos[n - 1].llegada();
         if (llegada.isAfter(limiteLlegada)) return null;
 
-        Ruta ruta = construirRuta(pasos, elegidos);
+        Ruta ruta = construirRuta(pasos, elegidos, titulo);
         return new RutaProgramada(ruta, llegada, tramos, clave);
     }
 
-    private Ruta construirRuta(List<Paso> pasos, TrenElegido[] elegidos) {
+    private Ruta construirRuta(List<Paso> pasos, TrenElegido[] elegidos, TipoTituloTransporte titulo) {
         Ruta ruta = new Ruta();
         int n = pasos.size();
-        // US-034: estaciones por las que pasa el viaje, para el precio por zonas (un solo billete)
+        // US-034 + US-027: estaciones por las que pasa el viaje, para el precio y ámbito zonal
         java.util.Set<String> estacionesEnZonas = new java.util.LinkedHashSet<>();
         boolean usaZonaVerde = false;
         for (Paso paso : pasos) {
@@ -542,8 +472,18 @@ public class ServicioBuscadorRutas {
                 estacionesEnZonas.addAll(estacionesEntre(r, paso.desde(), paso.hasta()));
             }
         }
-        TarifasCercanias.Tarifa tarifa = TarifasCercanias.porDefecto().calcular(estacionesEnZonas, usaZonaVerde);
-        if (tarifa != null) ruta.setTarifa(tarifa.precio(), tarifa.zonas(), tarifa.zonaVerde());
+        TarifasCercanias.Tarifa tarifa = TarifasCercanias.porDefecto().calcular(estacionesEnZonas, usaZonaVerde, titulo);
+        if (tarifa != null) {
+            ruta.setTarifa(
+                    tarifa.precio(),
+                    tarifa.zonas(),
+                    tarifa.zonaVerde(),
+                    tarifa.tituloTransporte(),
+                    tarifa.soporteTarjeta(),
+                    tarifa.ambitoZonal(),
+                    tarifa.coronaAbonoRequerida()
+            );
+        }
         for (int i = 0; i < n; i++) {
             Paso p = pasos.get(i);
             Estacion desde = red.getEstacion(p.desde());
@@ -551,7 +491,6 @@ public class ServicioBuscadorRutas {
             LocalDateTime sal = elegidos[i].salida();
             Linea linea = elegidos[i].linea();
             int primero = i;
-            // Tramos seguidos hechos por el mismo tren (mismo bloque): un solo tramo, sin transbordo
             while (i + 1 < n && pasos.get(i + 1).recorrido() >= 0 && p.recorrido() >= 0
                     && mismoTren(elegidos[i], elegidos[i + 1], pasos.get(i + 1).desde())) {
                 linea = lineaComercial(linea, elegidos[i + 1].linea());
@@ -559,7 +498,6 @@ public class ServicioBuscadorRutas {
                 p = pasos.get(i);
                 hasta = red.getEstacion(p.hasta());
             }
-            // El precio es de la ruta entera (un billete por zonas), no de cada tramo: ver arriba
             Tramo tramo = new Tramo(desde, hasta, linea, sal, elegidos[i].llegada(), 0);
             if (p.recorrido() >= 0) completarDatosTren(tramo, pasos, elegidos, primero, i);
             ruta.agregarTramo(tramo);
@@ -567,12 +505,6 @@ public class ServicioBuscadorRutas {
         return ruta;
     }
 
-    /**
-     * US-022: añade a un tramo en tren su sentido (estación final del tren), si sus horas vienen del
-     * tiempo real y las paradas intermedias con su hora. El tramo puede juntar varios viajes seguidos
-     * del mismo tren (pasos {@code primero}..{@code ultimo}); la estación donde un viaje sigue como el
-     * siguiente también cuenta como parada intermedia.
-     */
     private void completarDatosTren(Tramo tramo, List<Paso> pasos, TrenElegido[] elegidos, int primero, int ultimo) {
         boolean tiempoReal = false;
         List<modelo.ParadaIntermedia> paradas = new ArrayList<>();
@@ -584,7 +516,6 @@ public class ServicioBuscadorRutas {
             int subida = indiceDeParada(delViaje, pasos.get(j).desde(), -1);
             int bajada = subida < 0 ? -1 : indiceDeParada(delViaje, pasos.get(j).hasta(), subida);
             if (bajada < 0) continue;
-            // La bajada de un viaje intermedio es una parada más del mismo tren; la del último no
             int hasta = (j < ultimo) ? bajada : bajada - 1;
             for (int k = subida + 1; k <= hasta; k++) {
                 ParadaHorario ph = delViaje.get(k);
@@ -596,7 +527,6 @@ public class ServicioBuscadorRutas {
         tramo.setDatosTren(sentidoDeViaje(elegidos[ultimo].viaje()), tiempoReal, paradas);
     }
 
-    /** US-022: nombre de la última estación del viaje, que es hacia donde va el tren. Null si no se sabe. */
     private String sentidoDeViaje(String viaje) {
         if (viaje == null) return null;
         List<ParadaHorario> paradas = paradasOrdenadas(viaje);
@@ -606,14 +536,12 @@ public class ServicioBuscadorRutas {
         return e == null ? id : e.getNombre();
     }
 
-    /** Paradas de un viaje ordenadas por stop_sequence (copia, para no tocar los datos de la red). */
     private List<ParadaHorario> paradasOrdenadas(String viaje) {
         List<ParadaHorario> paradas = new ArrayList<>(red.getRutaDeViaje(viaje));
         paradas.sort(Comparator.comparingInt(ParadaHorario::getStopSequence));
         return paradas;
     }
 
-    /** Posición de la primera parada en {@code estacion} después de la posición {@code despuesDe}, o -1. */
     private static int indiceDeParada(List<ParadaHorario> paradas, String estacion, int despuesDe) {
         for (int k = despuesDe + 1; k < paradas.size(); k++) {
             if (paradas.get(k).getStopId().equals(estacion)) return k;
@@ -621,7 +549,6 @@ public class ServicioBuscadorRutas {
         return -1;
     }
 
-    /** Viaje siguiente (desplazamiento +1) o anterior (-1) del mismo bloque, o null. */
     private String vecinoDeBloque(String viaje, int desplazamiento) {
         if (viaje == null) return null;
         Viaje v = red.getViaje(viaje);
@@ -632,7 +559,6 @@ public class ServicioBuscadorRutas {
         return (i >= 0 && i < bloque.size() && i - desplazamiento >= 0) ? bloque.get(i) : null;
     }
 
-    /** True si {@code b} es el viaje que hace el mismo tren justo después de {@code a}. */
     private boolean mismoTren(TrenElegido a, TrenElegido b) {
         return mismoTren(a, b, null);
     }
@@ -649,27 +575,18 @@ public class ServicioBuscadorRutas {
         return regla == null || (regla.getTransferType() != 3 && regla.getTransferType() != 5);
     }
 
-    /**
-     * Si el tren de {@code previo} continúa (siguiente viaje de su bloque) como la línea indicada,
-     * de {@code desde} a {@code hasta}, ese tramo con el mismo tren. Null si no.
-     */
     private TrenElegido continuacion(TrenElegido previo, String linea, String desde, String hasta) {
         String siguiente = vecinoDeBloque(previo.viaje(), 1);
         return siguiente == null ? null : tramoDeViaje(siguiente, linea, desde, hasta, previo.inicioDia(),
                 previo.llegada(), null);
     }
 
-    /**
-     * Si el tren de {@code posterior} venía haciendo antes (viaje anterior de su bloque) la línea
-     * indicada, de {@code desde} a {@code hasta}, ese tramo con el mismo tren. Null si no.
-     */
     private TrenElegido anterior(TrenElegido posterior, String linea, String desde, String hasta) {
         String previo = vecinoDeBloque(posterior.viaje(), -1);
         return previo == null ? null : tramoDeViaje(previo, linea, desde, hasta, posterior.inicioDia(),
                 null, posterior.salida());
     }
 
-    /** Tramo de {@code desde} a {@code hasta} en un viaje concreto, con límites opcionales de hora. */
     private TrenElegido tramoDeViaje(String viaje, String linea, String desde, String hasta,
                                      LocalDateTime inicioDia, LocalDateTime saleNoAntes, LocalDateTime llegaNoDespues) {
         Viaje v = red.getViaje(viaje);
@@ -688,10 +605,6 @@ public class ServicioBuscadorRutas {
         return null;
     }
 
-    /**
-     * Línea que se muestra cuando un mismo tren cambia de línea en el GTFS. Los trenes de la C2 que
-     * siguen en Chamartín como C8a o C8b son, para el viajero, trenes de la C8.
-     */
     private static Linea lineaComercial(Linea a, Linea b) {
         if (a.getShortName().equals("C2") && b.getShortName().startsWith("C8")) return b;
         return a;
@@ -706,11 +619,6 @@ public class ServicioBuscadorRutas {
         return false;
     }
 
-    /**
-     * Entre los trenes de la línea de {@code desde} a {@code hasta} que circulan ese día, salen no
-     * antes de {@code noAntes} y llegan no después de {@code limite}, el que sale más tarde (a igual
-     * salida, el que llega antes). Null si no hay ninguno.
-     */
     private TrenElegido ultimoTren(String linea, String desde, String hasta, LocalDateTime noAntes,
                                    LocalDateTime limite, TrenElegido trenSiguiente, String paradaTransbordo) {
         List<ParadaHorario> horarios = horariosPorEstacionYLinea
@@ -721,8 +629,6 @@ public class ServicioBuscadorRutas {
             boolean tiempoReal = red.hayRetrasosTiempoReal(dia);
             long desdeSeg = Duration.between(inicioDia, noAntes).getSeconds();
             long hastaSeg = Duration.between(inicioDia, limite).getSeconds();
-            // Se recorre hacia atrás desde la hora límite: el primer tren válido es casi siempre el
-            // buscado, y se para cuando ya ninguno puede salir más tarde que el mejor encontrado.
             int inicio = tiempoReal ? horarios.size() - 1 : primeraLlegadaDesde(horarios, hastaSeg + 1) - 1;
             for (int i = inicio; i >= 0; i--) {
                 ParadaHorario ph = horarios.get(i);
@@ -756,16 +662,6 @@ public class ServicioBuscadorRutas {
         return mejor;
     }
 
-    /**
-     * Entre los trenes de la línea que paran en {@code desde} y después en {@code hasta}, que
-     * circulan ese día y salen a partir de {@code listo}, devuelve el que llega antes a {@code hasta}.
-     *
-     * <p>Como en las llegadas a una estación (US-004), las horas GTFS cuentan desde el inicio del
-     * día de servicio y pueden pasar de las 24:00, así que se miran los días de servicio D-1, D y
-     * D+1. Los horarios de la estación están ordenados por hora de llegada: se empieza por búsqueda
-     * binaria y se para en cuanto un tren llega a {@code desde} después de la mejor llegada a
-     * {@code hasta} encontrada, porque ninguno posterior puede mejorarla.
-     */
     private TrenElegido siguienteTren(String linea, String desde, String hasta, LocalDateTime listo,
                                       TrenElegido trenAnterior, String paradaTransbordo) {
         List<ParadaHorario> horarios = horariosPorEstacionYLinea
@@ -775,7 +671,7 @@ public class ServicioBuscadorRutas {
             LocalDate diaServicio = listo.toLocalDate().plusDays(desfase);
             LocalDateTime inicioDia = diaServicio.atStartOfDay();
             boolean tiempoReal = red.hayRetrasosTiempoReal(diaServicio);
-            long umbral = Duration.between(inicioDia, listo).getSeconds(); // segundos del día de servicio
+            long umbral = Duration.between(inicioDia, listo).getSeconds();
 
             int inicio = tiempoReal ? 0 : primeraLlegadaDesde(horarios, umbral - MARGEN_PARADA_SEG);
             for (int i = inicio; i < horarios.size(); i++) {
@@ -818,7 +714,6 @@ public class ServicioBuscadorRutas {
         return inicioDia.plusSeconds(parada.getArrivalTime() + retraso);
     }
 
-    /** Primera posición de la lista (ordenada por llegada) con llegada mayor o igual que {@code segundos}. */
     private static int primeraLlegadaDesde(List<ParadaHorario> horarios, long segundos) {
         int lo = 0, hi = horarios.size();
         while (lo < hi) {
@@ -829,7 +724,6 @@ public class ServicioBuscadorRutas {
         return lo;
     }
 
-    /** Parada del viaje en {@code estacion} posterior a la secuencia dada, o null si no la hay. */
     private ParadaHorario paradaPosterior(String tripId, int secuencia, String estacion) {
         for (ParadaHorario ph : red.getRutaDeViaje(tripId)) {
             if (ph.getStopSequence() > secuencia && ph.getStopId().equals(estacion)) return ph;
@@ -837,7 +731,6 @@ public class ServicioBuscadorRutas {
         return null;
     }
 
-    /** Devuelve los segundos mínimos entre dos trenes, o -1 si GTFS prohíbe esa conexión. */
     private int tiempoMinimoTransbordo(TrenElegido anterior, TrenElegido siguiente, String parada) {
         if (anterior == null || siguiente == null) return 0;
         Viaje viajeAnterior = red.getViaje(anterior.viaje());
@@ -848,15 +741,12 @@ public class ServicioBuscadorRutas {
                 viajeAnterior.getId(), viajeSiguiente.getId(),
                 viajeAnterior.getRouteId(), viajeSiguiente.getRouteId());
         if (regla != null && regla.getTransferType() == 3) return -1;
-        // transfer_type=4 permite seguir a bordo. transfer_type=5 exige bajarse aunque el feed
-        // marque ambos viajes con el mismo block_id.
         if ((regla != null && regla.getTransferType() == 4)
                 || (mismoTren(anterior, siguiente, parada) && (regla == null || regla.getTransferType() != 5))) return 0;
         if (regla != null && regla.getMinTransferTime() > 0) return regla.getMinTransferTime();
         return tiempoTransbordoPredeterminadoSegundos;
     }
 
-    /** Tiempo para ordenar candidatos, usando reglas de ruta (las reglas de viaje se aplican al programar). */
     private int tiempoEstimadoTransbordo(Recorrido anterior, Recorrido siguiente, String parada) {
         Transbordo regla = red.getReglaTransbordo(parada, parada, null, null,
                 anterior.linea.getId(), siguiente.linea.getId());
@@ -866,11 +756,6 @@ public class ServicioBuscadorRutas {
         return tiempoTransbordoPredeterminadoSegundos;
     }
 
-    /**
-     * Mínimo de tramos (trenes o transbordos a pie) desde cada estación hasta el destino, por
-     * rondas hacia atrás: en la ronda k se marcan las estaciones desde las que un recorrido, o un
-     * transbordo a pie, lleva a una estación marcada en una ronda anterior.
-     */
     private Map<String, Integer> calcularTrenesHasta(String destino, boolean[] activo) {
         Map<String, Integer> dist = new HashMap<>();
         dist.put(destino, 0);
@@ -901,14 +786,6 @@ public class ServicioBuscadorRutas {
         return dist;
     }
 
-    
-
-    /**
-     * Agrupa los viajes en recorridos (línea comercial + secuencia de estaciones) y crea el índice
-     * estación -> recorridos que salen de ella. La línea se identifica por su nombre comercial
-     * porque en el GTFS de Renfe cada sentido de una línea tiene un route_id distinto.
-     */
-    // El servicio es singleton: el bloqueo publica ambos índices completos antes de otra búsqueda.
     private synchronized void construirRecorridos() {
         if (recorridos != null) return;
         Map<String, Recorrido> porClave = new LinkedHashMap<>();
@@ -968,17 +845,12 @@ public class ServicioBuscadorRutas {
         }
     }
 
-    /**
-     * Estaciones de un recorrido desde {@code desde} hasta {@code hasta}, ambas incluidas. Lo
-     * necesitamos para contar las zonas intermedias: un tren de Parla a Alcobendas pasa por Sol
-     * (zona 0) aunque las dos estaciones extremas estén en zonas B.
-     */
     private static List<String> estacionesEntre(Recorrido r, String desde, String hasta) {
         int i = -1;
         for (int k = 0; k < r.estaciones.length; k++) {
             if (i < 0 && r.estaciones[k].equals(desde)) i = k;
             if (i >= 0 && r.estaciones[k].equals(hasta)) return Arrays.asList(r.estaciones).subList(i, k + 1);
         }
-        return List.of(desde, hasta); // no debería pasar: al menos los extremos
+        return List.of(desde, hasta);
     }
 }

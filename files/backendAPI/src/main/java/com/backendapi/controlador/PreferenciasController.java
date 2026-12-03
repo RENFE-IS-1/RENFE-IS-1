@@ -5,46 +5,49 @@ import com.backendapi.modelo.RutaGuardada;
 import com.backendapi.modelo.Usuario;
 import com.backendapi.repositorio.EstacionFavoritaRepository;
 import com.backendapi.repositorio.RutaGuardadaRepository;
+import com.backendapi.repositorio.UsuarioRepository;
 import com.backendapi.servicio.ServicioUsuarios;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Preferencias de un viajero con sesión iniciada: estaciones favoritas (US-014) y rutas guardadas
- * (US-015). Cada operación obtiene el usuario a partir del token y solo trabaja con sus propios
- * datos: una ruta de otro usuario responde 404, igual que una que no existe.
- *
- * La cabecera Authorization es opcional en la firma para que, si falta, la respuesta sea 401 (la
- * da ServicioUsuarios) y no un 400 genérico de Spring.
+ * Preferencias de un viajero con sesión iniciada: estaciones favoritas (US-014), rutas guardadas
+ * (US-015) y tarjeta/título de transporte (US-027).
  */
 @RestController
 @RequestMapping("/api/usuarios")
 @CrossOrigin(origins = "*")
 public class PreferenciasController {
 
-    // Límites de longitud: las columnas de texto de la base de datos son de 255 caracteres, y sin
-    // comprobarlos un texto más largo daría un error 500 en vez de un mensaje claro
     static final int MAX_STOP_ID = 50;
     static final int MAX_TEXTO = 200;
     static final int MAX_NOMBRE_RUTA = 100;
-    /** Criterios de orden que entiende /api/rutas. */
-    static final java.util.Set<String> CRITERIOS = java.util.Set.of("tiempo", "precio", "transbordos");
+    static final Set<String> CRITERIOS = Set.of("tiempo", "precio", "transbordos");
+    static final Set<String> ZONAS_VALIDAS = Set.of("0", "A", "B1", "B2", "B3", "C1", "C2");
+    static final Set<String> TITULOS_VALIDOS = Set.of("BILLETE_SENCILLO", "IDA_REGRESO", "BONOTREN", "ABONO_TRANSPORTES");
 
     private final ServicioUsuarios servicioUsuarios;
     private final EstacionFavoritaRepository favoritaRepo;
     private final RutaGuardadaRepository rutaRepo;
+    private final UsuarioRepository usuarioRepo;
 
     public PreferenciasController(ServicioUsuarios servicioUsuarios,
                                   EstacionFavoritaRepository favoritaRepo,
-                                  RutaGuardadaRepository rutaRepo) {
+                                  RutaGuardadaRepository rutaRepo,
+                                  UsuarioRepository usuarioRepo) {
         this.servicioUsuarios = servicioUsuarios;
         this.favoritaRepo = favoritaRepo;
         this.rutaRepo = rutaRepo;
+        this.usuarioRepo = usuarioRepo;
     }
 
     // --- US-014: ESTACIONES FAVORITAS ---
@@ -108,7 +111,6 @@ public class PreferenciasController {
                 || req.destino().trim().length() > MAX_TEXTO) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre, el origen o el destino son demasiado largos.");
         }
-        // Sin criterio se guarda "tiempo" (lo hace RutaGuardada); uno desconocido no se acepta
         if (req.criterio() != null && !req.criterio().isBlank() && !CRITERIOS.contains(req.criterio())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El criterio debe ser tiempo, precio o transbordos.");
         }
@@ -143,5 +145,93 @@ public class PreferenciasController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ruta guardada no encontrada."));
         rutaRepo.delete(ruta);
         return Map.of("mensaje", "Ruta guardada eliminada.");
+    }
+
+    // --- US-027: TARJETA Y TÍTULO DE TRANSPORTE DEL VIAJERO ---
+
+    public record TituloTransporteRequest(
+        String tarjetaSoporte,
+        String tipoTitulo,
+        String zonaValidez,
+        String trayectoOrigen,
+        String trayectoDestino,
+        String fechaCaducidad,
+        Boolean avisosActivos
+    ) {}
+
+    @GetMapping("/titulo")
+    public Map<String, Object> obtenerTitulo(@RequestHeader(value = "Authorization", required = false) String auth) {
+        Usuario u = servicioUsuarios.obtenerUsuarioPorToken(auth);
+        return respuestaTitulo(u);
+    }
+
+    @PutMapping("/titulo")
+    @Transactional
+    public Map<String, Object> guardarTitulo(@RequestHeader(value = "Authorization", required = false) String auth,
+                                             @RequestBody TituloTransporteRequest req) {
+        Usuario u = servicioUsuarios.obtenerUsuarioPorToken(auth);
+
+        if (req.tipoTitulo() == null || !TITULOS_VALIDOS.contains(req.tipoTitulo().trim().toUpperCase())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona un tipo de título de transporte válido.");
+        }
+        if (req.tarjetaSoporte() == null || req.tarjetaSoporte().isBlank() || req.tarjetaSoporte().length() > MAX_TEXTO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica una tarjeta soporte válida.");
+        }
+
+        String zona = req.zonaValidez() != null && !req.zonaValidez().isBlank()
+                ? req.zonaValidez().trim().toUpperCase() : null;
+        if (zona != null && !ZONAS_VALIDAS.contains(zona)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La zona seleccionada no es válida.");
+        }
+
+        LocalDate caducidad = null;
+        if (req.fechaCaducidad() != null && !req.fechaCaducidad().isBlank()) {
+            try {
+                caducidad = LocalDate.parse(req.fechaCaducidad().trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La fecha de caducidad no tiene formato válido (AAAA-MM-DD).");
+            }
+        }
+
+        u.setTarjetaSoporte(req.tarjetaSoporte().trim());
+        u.setTipoTituloTransporte(req.tipoTitulo().trim().toUpperCase());
+        u.setZonaValidezTitulo(zona);
+        u.setTrayectoOrigenTitulo(req.trayectoOrigen() != null && !req.trayectoOrigen().isBlank() ? req.trayectoOrigen().trim() : null);
+        u.setTrayectoDestinoTitulo(req.trayectoDestino() != null && !req.trayectoDestino().isBlank() ? req.trayectoDestino().trim() : null);
+        u.setFechaCaducidadTitulo(caducidad);
+        if (req.avisosActivos() != null) {
+            u.setAvisosTituloActivos(req.avisosActivos());
+        }
+
+        usuarioRepo.save(u);
+        return respuestaTitulo(u);
+    }
+
+    @DeleteMapping("/titulo")
+    @Transactional
+    public Map<String, Object> eliminarTitulo(@RequestHeader(value = "Authorization", required = false) String auth) {
+        Usuario u = servicioUsuarios.obtenerUsuarioPorToken(auth);
+        u.setTarjetaSoporte(null);
+        u.setTipoTituloTransporte(null);
+        u.setZonaValidezTitulo(null);
+        u.setTrayectoOrigenTitulo(null);
+        u.setTrayectoDestinoTitulo(null);
+        u.setFechaCaducidadTitulo(null);
+        u.setAvisosTituloActivos(true);
+        usuarioRepo.save(u);
+        return respuestaTitulo(u);
+    }
+
+    private Map<String, Object> respuestaTitulo(Usuario u) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("configurado", u.getTipoTituloTransporte() != null);
+        map.put("tarjetaSoporte", u.getTarjetaSoporte());
+        map.put("tipoTitulo", u.getTipoTituloTransporte());
+        map.put("zonaValidez", u.getZonaValidezTitulo());
+        map.put("trayectoOrigen", u.getTrayectoOrigenTitulo());
+        map.put("trayectoDestino", u.getTrayectoDestinoTitulo());
+        map.put("fechaCaducidad", u.getFechaCaducidadTitulo() != null ? u.getFechaCaducidadTitulo().toString() : null);
+        map.put("avisosActivos", u.isAvisosTituloActivos());
+        return map;
     }
 }
