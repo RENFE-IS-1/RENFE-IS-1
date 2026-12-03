@@ -931,6 +931,14 @@
             return `${dia}/${mes}/${anio}`;
         }
 
+        function fechaActualRutaMadrid() {
+            const partes = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(new Date());
+            const parte = tipo => partes.find(p => p.type === tipo)?.value || '';
+            return `${parte('year')}-${parte('month')}-${parte('day')}`;
+        }
+
         function rellenarNodoRapido(nombre) {
             const orig = document.getElementById('origen');
             const dest = document.getElementById('destino');
@@ -1734,6 +1742,10 @@
 
                 container.innerHTML = '';
                 rutasMostradas = rutas;
+                const fechaPasada = fecha < fechaActualRutaMadrid();
+                const avisoFechaPasada = fechaPasada
+                    ? '<span role="note" class="inline-flex items-center rounded-full border border-[#E2001A] bg-white px-2.5 py-1 text-[10px] font-semibold leading-tight text-[#E2001A]">Utiliza horarios planificados, no refleja los retrasos ocurridos.</span>'
+                    : '';
                 rutas.forEach((r, idx) => {
                     const esMejor = idx === 0;
                     const duracion = r.tiempoTotalMinutos || 0;
@@ -1751,7 +1763,7 @@
                         <div class="card-surface rounded-2xl p-6 ${esMejor ? 'border-red-300 ring-2 ring-red-500/15' : 'hover:border-slate-300'} transition relative space-y-4">
                             ${esMejor ? '<div class="absolute top-0 right-0 renfe-red text-white text-[10px] uppercase font-extrabold px-3.5 py-1 rounded-bl-xl rounded-tr-2xl tracking-wider shadow-xs">Opción Recomendada</div>' : ''}
                             <div class="flex flex-wrap justify-between items-center gap-3 pt-1">
-                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}</div>
+                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${avisoFechaPasada}</div>
                                 <div class="flex items-center gap-5 text-right tabular-nums">
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Billete sencillo</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo del billete sencillo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
