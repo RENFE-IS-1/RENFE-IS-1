@@ -42,6 +42,12 @@ public class ActualizadorTiempoReal {
     /** Momento (en ms) del último intento de descarga; -1 si todavía no se ha intentado ninguna. */
     private long ultimaDescargaMs = -1;
 
+    /**
+     * Momento (en ms) de la última descarga correcta de las posiciones de los trenes; -1 si ninguna.
+     * Va aparte porque el mapa (US-024) solo depende de las posiciones, no de los avisos ni retrasos.
+     */
+    private volatile long ultimaDescargaPosicionesMs = -1;
+
     /** Momento (en ms) de la última descarga en la que los datos en tiempo real respondieron bien. */
     private volatile long ultimaActualizacionExitosaMs = -1;
 
@@ -74,6 +80,9 @@ public class ActualizadorTiempoReal {
         if (isTiempoRealOperativo()) {
             this.ultimaActualizacionExitosaMs = relojMs.getAsLong();
         }
+        if (red.isPosicionesTiempoRealActivas()) {
+            this.ultimaDescargaPosicionesMs = relojMs.getAsLong();
+        }
 
         LocalDateTime ahora = LocalDateTime.now(MADRID);
         try {
@@ -104,6 +113,11 @@ public class ActualizadorTiempoReal {
     /** Devuelve el timestamp (epoch ms) de la última sincronización correcta, o -1 si nunca ha conectado. */
     public long getUltimaActualizacionExitosaMs() {
         return ultimaActualizacionExitosaMs;
+    }
+
+    /** Momento (epoch ms) de la última descarga correcta de posiciones de trenes, o -1 si ninguna (US-024). */
+    public long getUltimaDescargaPosicionesMs() {
+        return ultimaDescargaPosicionesMs;
     }
 
     /** Devuelve las posiciones de trenes delegando en el cliente de Renfe */

@@ -129,6 +129,11 @@
         .mapa-estado-trenes { font-size: 12px; color: #475569; }
         .mapa-estado-trenes[hidden] { display: none; }
         .mapa-estado-trenes.obsoleto { color: #b45309; font-weight: 600; }
+        .mapa-lineas-sin-trenes { flex-basis: 100%; font-size: 11px; color: #64748b; margin: 2px 0 0; }
+        .mapa-lineas-sin-trenes[hidden] { display: none; }
+        .mapa-tren-marcador { cursor: pointer; }
+        .mapa-ficha .mapa-ficha-datos { font-size: 12px; color: #334155; margin: 0 0 4px; }
+        .mapa-ficha .mapa-ficha-aviso { font-size: 12px; color: #b45309; font-weight: 600; margin: 4px 0 0; }
         .mapa-real-svg .mapa-trenes-obsoletos { opacity: .45; }
         .mapa-tren-marcador {
             transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -468,6 +473,7 @@
                     <input type="search" id="mapaBuscarEstacion" list="mapaListaEstaciones" placeholder="Buscar estación en el mapa..." aria-label="Buscar estación en el mapa" autocomplete="off">
                     <datalist id="mapaListaEstaciones"></datalist>
                     <div id="mapaFiltros" class="mapa-filtros" role="group" aria-label="Líneas visibles en el mapa"></div>
+                    <p id="mapaLineasSinTrenes" class="mapa-lineas-sin-trenes" role="status" aria-live="polite" hidden></p>
                 </div>
                <div class="flex flex-wrap items-center gap-2 mb-3">
                     <span class="text-xs font-semibold text-slate-500 mr-1">Capas en vivo:</span>
@@ -3280,6 +3286,14 @@
                 const titulo = document.createElementNS(SVG_NS, 'title');
                 titulo.textContent = `Tren ${tren.linea || ''}${tren.destino ? ' → ' + tren.destino : ''}${tieneRetraso ? ` · Retraso: +${retraso} min` : ' · En hora'}`;
                 g.appendChild(titulo);
+                // US-024, criterio 5: al pulsar el tren se abre su ficha (línea, próxima parada y retraso)
+                g.setAttribute('role', 'button');
+                g.setAttribute('tabindex', '0');
+                g.setAttribute('aria-label', titulo.textContent);
+                g.addEventListener('click', ev => { ev.stopPropagation(); mostrarFichaTren(tren, estado); });
+                g.addEventListener('keydown', ev => {
+                    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); mostrarFichaTren(tren, estado); }
+                });
 
                 const pulso = tieneRetraso
                     ? `<circle cx="0" cy="0" r="8.5" fill="rgba(226, 0, 26, 0.35)" stroke="#E2001A" stroke-width="2" class="mapa-tren-pulso"/>`
@@ -3309,18 +3323,71 @@
                 const hora = new Date(estado.actualizado).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
                 const cuantos = `${situados} ${situados === 1 ? 'tren' : 'trenes'}`;
                 texto.textContent = estado.obsoleto
-                    ? `Posiciones sin actualizar desde las ${hora}: pueden no ser las actuales (${cuantos})`
+                    ? `Datos sin actualizar desde las ${hora}: las posiciones pueden no ser las actuales (${cuantos})`
                     : `${cuantos} en tiempo real · actualizado a las ${hora}`;
                 texto.classList.toggle('obsoleto', !!estado.obsoleto);
                 texto.hidden = false;
             }
+            const conTrenes = new Set((trenes || []).map(t => lineaDelMapa(t.linea)));
+            mostrarLineasSinTrenes(estado?.obsoleto ? new Set() : conTrenes);
             return situados;
+        }
+
+        /**
+         * US-024 criterio 7 / US-012 criterio 6: la leyenda dice qué líneas del mapa no tienen ahora
+         * ningún tren con posición en tiempo real (con datos antiguos, ninguna la tiene).
+         */
+        function mostrarLineasSinTrenes(lineasConTrenes) {
+            const nota = document.getElementById('mapaLineasSinTrenes');
+            if (!nota || !mapaVista.svg) return;
+            const lineasMapa = Object.keys(mapaLineas).filter(l => mapaVista.svg.querySelector(`[data-linea="${l}"]`));
+            const sin = lineasMapa.filter(l => !lineasConTrenes.has(l));
+            nota.textContent = !sin.length
+                ? 'Todas las líneas tienen trenes con posición en tiempo real.'
+                : sin.length === lineasMapa.length
+                    ? 'Ahora mismo ninguna línea tiene posiciones de trenes en tiempo real.'
+                    : `Sin posiciones en tiempo real ahora: ${sin.join(', ')}.`;
+            nota.hidden = false;
+        }
+
+        /** US-024, criterio 5: ficha de un tren con su línea, destino, próxima parada, retraso y hora del dato. */
+        function mostrarFichaTren(tren, estado) {
+            const v = mapaVista;
+            v.seleccionada = null;
+            const capaSel = v.svg?.querySelector('#mapa-capa-seleccion');
+            if (capaSel) capaSel.innerHTML = '';
+            const linea = lineaDelMapa(tren.linea);
+            const retraso = Math.round((tren.retrasoSegundos || 0) / 60);
+            const hora = estado?.actualizado
+                ? new Date(estado.actualizado).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : null;
+            const ficha = document.getElementById('mapaFicha');
+            ficha.setAttribute('aria-labelledby', 'mapaFichaTitulo');
+            ficha.innerHTML = `
+                <button type="button" class="mapa-ficha-cerrar" aria-label="Cerrar">&times;</button>
+                <h3 id="mapaFichaTitulo"></h3>
+                <div class="mapa-ficha-lineas"></div>
+                <p class="mapa-ficha-datos"><strong>Próxima parada:</strong> <span data-campo="proxima"></span></p>
+                <p class="mapa-ficha-datos"><strong>Retraso:</strong> ${retraso > 0 ? `+${retraso} min` : 'en hora'}</p>
+                ${hora ? `<p class="mapa-ficha-datos">Posición de las ${hora}</p>` : ''}
+                ${estado?.obsoleto ? '<p class="mapa-ficha-aviso">Datos sin actualizar: la posición puede no ser la actual.</p>' : ''}`;
+            ficha.querySelector('h3').textContent = `Tren ${tren.linea || ''}${tren.destino ? ' → ' + tren.destino : ''}`;
+            ficha.querySelector('[data-campo="proxima"]').textContent = tren.proximaParada || 'desconocida';
+            if (linea) {
+                const chip = document.createElement('span');
+                chip.textContent = linea;
+                chip.style.background = colorDeLinea(linea);
+                if (['C5', 'C10'].includes(linea)) chip.style.color = '#111827';
+                ficha.querySelector('.mapa-ficha-lineas').appendChild(chip);
+            }
+            ficha.querySelector('.mapa-ficha-cerrar').addEventListener('click', cerrarFichaEstacion);
+            ficha.hidden = false;
         }
 
         function limpiarTrenesMapa() {
             const capa = mapaVista.svg?.querySelector('#mapa-capa-trenes');
             if (capa) capa.innerHTML = '';
             document.getElementById('mapaEstadoTrenes').hidden = true;
+            mostrarLineasSinTrenes(new Set());
         }
 
         const INTERVALO_TRENES_MS = 30000;

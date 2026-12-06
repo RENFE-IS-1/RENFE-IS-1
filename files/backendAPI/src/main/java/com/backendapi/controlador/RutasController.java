@@ -10,6 +10,7 @@ import modelo.Llegada;
 import modelo.LlegadaDTO;
 import modelo.MotivoSinLlegadas;
 import modelo.MotivoSinRuta;
+import modelo.ParadaHorario;
 import modelo.Ruta;
 import modelo.TipoTituloTransporte;
 import repositorio.RedTransporte;
@@ -77,7 +78,18 @@ public class RutasController {
         return actualizadorTiempoReal.getPosicionesEnVivo();
     }
 
-    /** US-024: Sitúa cada tren sobre el tramo de vía entre las dos estaciones más próximas a su GPS. */
+    /**
+     * US-024 / US-012: si la última descarga correcta de posiciones tiene más de estos milisegundos,
+     * los datos se consideran antiguos (umbral acordado en «Mejoras y decisiones»: 2 minutos).
+     */
+    static final long MS_DATOS_ANTIGUOS = 2 * 60 * 1000L;
+
+    /**
+     * US-024: sitúa cada tren de Madrid sobre el tramo de vía entre las dos estaciones más próximas a
+     * su GPS y añade lo que necesita su ficha: línea y color, destino, próxima parada y retraso de ese
+     * tren concreto. «actualizado» es la hora de la última descarga correcta de posiciones de Renfe (no
+     * la de la petición) y «obsoleto» dice si tiene más de 2 minutos (criterios 2 a 5).
+     */
     @GetMapping("/trenes/mapa")
     public java.util.Map<String, Object> obtenerTrenesParaMapa() {
         List<GtfsRtJsonDto.VehiclePosition> posiciones = (actualizadorTiempoReal != null)
@@ -89,14 +101,19 @@ public class RutasController {
 
         for (GtfsRtJsonDto.VehiclePosition vp : posiciones) {
             if (vp == null || vp.getPosition() == null) continue;
-
-            double lat = vp.getPosition().getLatitude();
-            double lon = vp.getPosition().getLongitude();
-            if (lat == 0.0 && lon == 0.0) continue;
+            Double latitud = vp.getPosition().getLatitude();
+            Double longitud = vp.getPosition().getLongitude();
+            if (!coordenadasValidas(latitud, longitud)) continue;
+            double lat = latitud, lon = longitud;
 
             String tripId = (vp.getTrip() != null && vp.getTrip().getTripId() != null) ? vp.getTrip().getTripId() : "";
             if (!tripId.startsWith(com.backendapi.servicio.ServicioIncidencias.PREFIJO_VIAJES_MADRID)) continue;
-            String linea = extraerLineaDeRouteId(tripId);
+
+            // Línea: la del viaje en los horarios si se conoce; si no, la que se deduce del identificador.
+            modelo.Viaje viaje = red.getViaje(tripId);
+            modelo.Linea lineaGtfs = viaje != null ? red.getLinea(viaje.getRouteId()) : null;
+            String linea = lineaGtfs != null && lineaGtfs.getShortName() != null
+                    ? lineaGtfs.getShortName() : extraerLineaDeRouteId(tripId);
 
             List<Estacion> candidatas = !linea.isBlank() ? red.getEstacionesDeLinea(linea) : java.util.Collections.emptyList();
             if (candidatas.size() < 2) candidatas = todasEstaciones;
@@ -120,38 +137,78 @@ public class RutasController {
                 }
             }
 
-            int retrasoSegundos = 0;
-            if (!linea.isBlank()) {
-                try {
-                    List<Llegada> prox = consultaLlegadas.proximasLlegadas(estA, ahora(), 3, linea);
-                    for (Llegada l : prox) {
-                        if (l.retrasoMinutos() > 0) {
-                            retrasoSegundos = l.retrasoMinutos() * 60;
-                            break;
-                        }
-                    }
-                } catch (Exception ignored) {}
-            }
+            // Destino y próxima parada, según el recorrido de ESTE viaje en los horarios.
+            List<ParadaHorario> recorrido = new java.util.ArrayList<>(red.getRutaDeViaje(tripId));
+            recorrido.sort(java.util.Comparator.comparingInt(ParadaHorario::getStopSequence));
+            Estacion destino = recorrido.isEmpty() ? null : red.getEstacion(recorrido.get(recorrido.size() - 1).getStopId());
+            Estacion proxima = proximaParada(recorrido, lat, lon);
+
+            // Retraso de este tren (no de otro de la misma línea): en su próxima parada o, si no hay
+            // dato ahí, el primero que trae el viaje.
+            int retrasoSegundos = proxima != null ? red.getRetrasoEnParada(tripId, proxima.getId()) : 0;
+            if (retrasoSegundos <= 0) retrasoSegundos = red.getRetrasoViajeSegundos(tripId);
 
             java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
             item.put("tripId", tripId);
             item.put("linea", linea);
-            item.put("destino", "");
-            item.put("retrasoSegundos", retrasoSegundos);
+            item.put("color", lineaGtfs != null && lineaGtfs.getColor() != null && !lineaGtfs.getColor().isBlank()
+                    ? "#" + lineaGtfs.getColor() : null);
+            item.put("destino", destino != null ? destino.getNombre() : "");
+            item.put("proximaParada", proxima != null ? proxima.getNombre() : "");
+            item.put("retrasoSegundos", Math.max(0, retrasoSegundos));
             item.put("desde", estA.getId());
             item.put("hasta", hastaId);
             item.put("progreso", Math.round(progreso * 100.0) / 100.0);
             trenes.add(item);
         }
 
-        java.time.Instant actualizado = !trenes.isEmpty() ? java.time.Instant.now() : null;
+        long ultimaDescargaMs = actualizadorTiempoReal != null ? actualizadorTiempoReal.getUltimaDescargaPosicionesMs() : -1;
+        boolean conDatos = ultimaDescargaMs >= 0;
 
         java.util.Map<String, Object> respuesta = new java.util.LinkedHashMap<>();
         respuesta.put("disponible", actualizadorTiempoReal != null);
-        respuesta.put("actualizado", actualizado != null ? actualizado.toString() : null);
-        respuesta.put("obsoleto", false);
+        respuesta.put("actualizado", conDatos ? java.time.Instant.ofEpochMilli(ultimaDescargaMs).toString() : null);
+        respuesta.put("obsoleto", conDatos && System.currentTimeMillis() - ultimaDescargaMs > MS_DATOS_ANTIGUOS);
         respuesta.put("trenes", trenes);
         return respuesta;
+    }
+
+    private static boolean coordenadasValidas(Double lat, Double lon) {
+        if (lat == null || lon == null || lat.isNaN() || lon.isNaN()) return false;
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
+        return !(lat == 0.0 && lon == 0.0);
+    }
+
+    /**
+     * Próxima parada de un tren: de su recorrido, la parada más cercana a su GPS; si el tren ya la ha
+     * dejado atrás (está más cerca de la siguiente que la propia parada de ella), la siguiente.
+     */
+    private Estacion proximaParada(List<ParadaHorario> recorrido, double lat, double lon) {
+        List<Estacion> paradas = new java.util.ArrayList<>();
+        for (ParadaHorario ph : recorrido) {
+            Estacion e = red.getEstacion(ph.getStopId());
+            if (e != null) paradas.add(e);
+        }
+        if (paradas.isEmpty()) return null;
+        int k = 0;
+        double mejor = Double.MAX_VALUE;
+        for (int i = 0; i < paradas.size(); i++) {
+            double d = distancia2(paradas.get(i), lat, lon);
+            if (d < mejor) { mejor = d; k = i; }
+        }
+        if (k + 1 < paradas.size()) {
+            Estacion actual = paradas.get(k), siguiente = paradas.get(k + 1);
+            // Si el tren está entre la parada k y la k+1 (más cerca de la k+1 que la propia k), ya va hacia la k+1.
+            if (distancia2(siguiente, lat, lon) < distancia2(siguiente, actual.getLatitud(), actual.getLongitud())) {
+                return siguiente;
+            }
+        }
+        return paradas.get(k);
+    }
+
+    private static double distancia2(Estacion e, double lat, double lon) {
+        double dLat = e.getLatitud() - lat, dLon = e.getLongitud() - lon;
+        return dLat * dLat + dLon * dLon;
     }
 
     private Estacion[] buscarDosEstacionesMasCercanas(List<Estacion> estaciones, double lat, double lon) {
