@@ -2069,7 +2069,7 @@
                         <div class="card-surface rounded-2xl p-6 ${esMejor ? 'border-red-300 ring-2 ring-red-500/15' : 'hover:border-slate-300'} transition relative space-y-4">
                             ${esMejor ? '<div class="absolute top-0 right-0 renfe-red text-white text-[10px] uppercase font-extrabold px-3.5 py-1 rounded-bl-xl rounded-tr-2xl tracking-wider shadow-xs">Opción Recomendada</div>' : ''}
                             <div class="flex flex-wrap justify-between items-center gap-3 pt-1">
-                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
+                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlVentajasRuta(r)}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
                                 <div class="flex items-center flex-wrap gap-5 text-right tabular-nums">
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">${etiquetaPrecio}</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
@@ -2288,6 +2288,17 @@
                     </summary>
                     ${htmlParadasTramo(paradas)}
                 </details>`;
+        }
+
+        // US-002, criterio 1: etiquetas con las ventajas de la ruta frente a las demás (las calcula el servidor).
+        const ICONOS_VENTAJA = {
+            'Más rápida': 'fa-bolt',
+            'Más barata': 'fa-euro-sign',
+            'Menos cambios': 'fa-shuffle',
+            'Sin tramos a pie': 'fa-person-walking-arrow-right'
+        };
+        function htmlVentajasRuta(ruta) {
+            return (ruta.ventajas || []).map(v => `<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800 mr-1.5"><i class="fa-solid ${ICONOS_VENTAJA[v] || 'fa-star'}" aria-hidden="true"></i>${escaparHtml(v)}</span>`).join('');
         }
 
         // US-022: acciones que se proponen según el motivo por el que no hay ruta.

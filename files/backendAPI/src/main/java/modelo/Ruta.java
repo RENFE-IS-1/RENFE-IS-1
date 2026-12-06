@@ -83,6 +83,12 @@ public class Ruta {
         this.tramoFueraDeCobertura = tramoFuera;
     }
 
+    // US-002, criterio 1: ventajas de la ruta frente a las demás alternativas («Más rápida»...).
+    private List<String> ventajas = new ArrayList<>();
+
+    public List<String> getVentajas() { return ventajas; }
+    public void setVentajas(List<String> ventajas) { this.ventajas = ventajas; }
+
     public CoberturaTitulo getCoberturaTitulo() { return coberturaTitulo; }
     /** Explicación para el viajero de por qué la ruta está o no cubierta. */
     public String getMotivoCobertura() { return motivoCobertura; }

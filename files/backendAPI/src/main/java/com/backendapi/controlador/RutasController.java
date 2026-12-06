@@ -372,6 +372,7 @@ public class RutasController {
             default -> ComparadoresRuta.POR_TIEMPO;
         };
 
+        comparadorRutas.marcarVentajas(encontradas);
         return comparadorRutas.ordenarRutas(encontradas, comp);
     }
 
