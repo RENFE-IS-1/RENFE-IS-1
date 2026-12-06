@@ -173,6 +173,27 @@ class ServicioBuscadorRutasTest {
     }
 
     @Test
+    void primeraSalidaDisponibleEncuentraElPrimerServicioPosteriorAlHorizonteDeBusqueda() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40, -3));
+        red.addEstacion(new Estacion("B", "Destino", 40, -3));
+        red.addLinea(new Linea("1001", "C1", "Prueba", "000000"));
+        red.addViaje(new Viaje("T1", "1001", "SVC"));
+        LocalDate primeraFechaConServicio = LocalDate.of(2026, 10, 29);
+        boolean[] dias = new boolean[7];
+        dias[primeraFechaConServicio.getDayOfWeek().getValue() - 1] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, primeraFechaConServicio,
+                primeraFechaConServicio));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 30 * 60, 8 * 3600 + 30 * 60, "B", 2));
+
+        LocalDateTime primeraSalida = new ServicioBuscadorRutas(red).buscarPrimeraSalidaDisponible(
+                red.getEstacion("A"), red.getEstacion("B"), LocalDateTime.of(2026, 10, 26, 23, 0));
+
+        assertEquals(LocalDateTime.of(2026, 10, 29, 8, 0), primeraSalida);
+    }
+
+    @Test
     void llegarAntesDeDescartaUnTrenQueElRetrasoRenfeHaceLlegarTarde() {
         RedTransporte red = new RedTransporte();
         red.addEstacion(new Estacion("A", "Origen", 40, -3));

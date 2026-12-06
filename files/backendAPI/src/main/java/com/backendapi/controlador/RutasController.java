@@ -318,7 +318,8 @@ public class RutasController {
         return comparadorRutas.ordenarRutas(encontradas, comp);
     }
 
-    public record SinRuta(MotivoSinRuta motivo, String mensaje) {}
+    /** US-022/US-011: motivo del fallo y, si existe, la primera salida planificada disponible. */
+    public record SinRuta(MotivoSinRuta motivo, String mensaje, LocalDateTime primeraSalidaDisponible) {}
 
     @GetMapping("/rutas/motivo-sin-ruta")
     public SinRuta motivoSinRuta(
@@ -326,9 +327,15 @@ public class RutasController {
             @RequestParam(name = "destino") String destino,
             @RequestParam(name = "salida", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime salida) {
-        MotivoSinRuta motivo = buscadorRutas.motivoSinRuta(estacion(origen), estacion(destino),
-                salida != null ? salida : ahora());
-        return new SinRuta(motivo, motivo.getMensaje());
+        Estacion estacionOrigen = estacion(origen);
+        Estacion estacionDestino = estacion(destino);
+        LocalDateTime hora = salida != null ? salida : ahora();
+        MotivoSinRuta motivo = buscadorRutas.motivoSinRuta(estacionOrigen, estacionDestino, hora);
+        LocalDateTime primeraSalida = motivo == MotivoSinRuta.SIN_CONEXION
+                || motivo == MotivoSinRuta.MISMA_ESTACION
+                ? null
+                : buscadorRutas.buscarPrimeraSalidaDisponible(estacionOrigen, estacionDestino, hora);
+        return new SinRuta(motivo, motivo.getMensaje(), primeraSalida);
     }
 
     private Estacion estacion(String texto) {

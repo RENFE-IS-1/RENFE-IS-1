@@ -2212,11 +2212,10 @@
             SIN_CONEXION: ['cambiar-estaciones'],
             HORARIOS_NO_VIGENTES: ['hoy', 'cambiar-estaciones'],
             SIN_SERVICIO_ESE_DIA: ['dia-siguiente', 'intercambiar'],
-            SIN_TRENES_A_ESA_HORA: ['mas-tarde', 'primer-tren', 'intercambiar']
+            SIN_TRENES_A_ESA_HORA: ['mas-tarde', 'intercambiar']
         };
         const TEXTO_ACCIONES_SIN_RUTA = {
             'mas-tarde': '<i class="fa-solid fa-clock-rotate-left fa-flip-horizontal" aria-hidden="true"></i> Buscar 1 hora más tarde',
-            'primer-tren': '<i class="fa-solid fa-sun" aria-hidden="true"></i> Buscar desde las 06:00',
             'dia-siguiente': '<i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Buscar el día siguiente',
             'hoy': '<i class="fa-solid fa-calendar-check" aria-hidden="true"></i> Buscar hoy ahora',
             'intercambiar': '<i class="fa-solid fa-right-left" aria-hidden="true"></i> Intercambiar origen y destino',
@@ -2228,15 +2227,24 @@
         async function mostrarSinRuta(container, origen, destino, salida) {
             let motivo = null;
             let mensaje = 'No hay rutas disponibles para este trayecto.';
+            let primeraSalidaDisponible = null;
             try {
                 const res = await fetch(`/api/rutas/motivo-sin-ruta?${new URLSearchParams({ origen, destino, salida })}`);
                 if (res.ok) {
                     const datos = await res.json();
                     motivo = datos.motivo;
                     if (datos.mensaje) mensaje = datos.mensaje;
+                    primeraSalidaDisponible = datos.primeraSalidaDisponible;
                 }
             } catch (_) { /* se queda el mensaje genérico */ }
             const acciones = ACCIONES_SIN_RUTA[motivo] || ['mas-tarde', 'intercambiar', 'cambiar-estaciones'];
+            const sugerenciaPrimeraSalida = primeraSalidaDisponible
+                ? `<button type="button" data-primera-salida="${escaparHtml(primeraSalidaDisponible)}" class="inline-flex items-center gap-1.5 bg-[#E2001A] text-white hover:bg-red-700 px-3 py-2 rounded-xl text-xs font-bold transition"><i class="fa-solid fa-sun" aria-hidden="true"></i> Buscar primera salida: ${escaparHtml(textoPrimeraSalida(primeraSalidaDisponible))}</button>`
+                : '';
+            const sinSugerencia = !primeraSalidaDisponible
+                && !['MISMA_ESTACION', 'SIN_CONEXION'].includes(motivo)
+                ? '<p class="text-xs text-amber-800">No se encontró un servicio disponible en los próximos 7 días de horarios.</p>'
+                : '';
             container.innerHTML = `
                 <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-6 space-y-4" role="status">
                     <div class="flex items-start gap-3">
@@ -2244,12 +2252,29 @@
                         <div>
                             <p class="font-bold text-sm">No hay rutas para este trayecto</p>
                             <p class="text-sm mt-1">${escaparHtml(mensaje)}</p>
+                            ${sinSugerencia}
                         </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
+                        ${sugerenciaPrimeraSalida}
                         ${acciones.map(a => `<button type="button" data-ruta-accion="${a}" class="inline-flex items-center gap-1.5 bg-white border border-amber-300 hover:border-[#E2001A] hover:text-[#E2001A] px-3 py-2 rounded-xl text-xs font-bold transition">${TEXTO_ACCIONES_SIN_RUTA[a]}</button>`).join('')}
                     </div>
                 </div>`;
+        }
+
+        function textoPrimeraSalida(salida) {
+            const [fecha, hora] = String(salida).split('T');
+            return fecha && hora ? `${formatoFechaRuta(fecha)} a las ${hora.slice(0, 5)}` : String(salida);
+        }
+
+        function ejecutarPrimeraSalidaDisponible(salida) {
+            const coincidencia = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(salida));
+            if (!coincidencia) return;
+            document.getElementById('fechaRuta').value = coincidencia[1];
+            document.getElementById('horaRuta').value = coincidencia[2];
+            // La recomendación es una salida concreta, incluso si la búsqueda original era "llegar antes de".
+            document.getElementById('modoBusquedaRuta').value = 'salida';
+            buscarRutas();
         }
 
         // US-022: cambia la fecha y hora del formulario sumando minutos (pasa de día si hace falta).
@@ -2271,7 +2296,6 @@
             const horaActual = document.getElementById('horaRuta').value;
             switch (accion) {
                 case 'mas-tarde': moverFechaHoraRuta(60); break;
-                case 'primer-tren': moverFechaHoraRuta(horaActual < '06:00' ? 0 : 24 * 60, '06:00'); break;
                 case 'dia-siguiente': moverFechaHoraRuta(24 * 60); break;
                 case 'hoy': {
                     const ahora = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
@@ -2303,6 +2327,8 @@
             if (sugerencia) { seleccionarSugerencia(sugerencia.dataset.sugerenciaCampo, sugerencia.dataset.sugerenciaNombre); return; }
             const accion = evento.target.closest('[data-ruta-accion]');
             if (accion) ejecutarAccionSinRuta(accion.dataset.rutaAccion);
+            const primeraSalida = evento.target.closest('[data-primera-salida]');
+            if (primeraSalida) ejecutarPrimeraSalidaDisponible(primeraSalida.dataset.primeraSalida);
         });
 
         // ===== US-025: detalle de estación y próximas llegadas =====

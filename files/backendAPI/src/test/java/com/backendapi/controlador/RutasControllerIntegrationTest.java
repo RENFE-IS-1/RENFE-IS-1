@@ -358,6 +358,30 @@ class RutasControllerIntegrationTest {
                 .andExpect(jsonPath("$.motivo").value("SIN_TRENES_A_ESA_HORA"));
     }
 
+    @Test
+    void endpointMotivoSinRutaProponeLaPrimeraSalidaRealDisponible() throws Exception {
+        LocalDate fechaServicio = LocalDate.of(2026, 10, 29);
+        boolean[] diasActivos = new boolean[7];
+        diasActivos[fechaServicio.getDayOfWeek().getValue() - 1] = true;
+        red.addViaje(new Viaje("T2", "R1", "SERVICIO_JUEVES"));
+        red.addServicioCalendario(new ServicioCalendario("SERVICIO_JUEVES", diasActivos,
+                fechaServicio, fechaServicio));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T2", 8 * 3600 + 1800, 8 * 3600 + 1800, "C", 2));
+
+        RutasController controladorReal = new RutasController(
+                red, new BuscadorEstaciones(red), new ConsultaLlegadas(red), new ServicioBuscadorRutas(red));
+        MockMvc httpReal = MockMvcBuilders.standaloneSetup(controladorReal).build();
+
+        httpReal.perform(get("/api/rutas/motivo-sin-ruta")
+                .param("origen", "Atocha")
+                .param("destino", "Chamartín")
+                .param("salida", "2026-10-26T23:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivo").value("SIN_TRENES_A_ESA_HORA"))
+                .andExpect(jsonPath("$.primeraSalidaDisponible").value("2026-10-29T08:00:00"));
+    }
+
     /** US-022: una estación que no existe en el motivo sin ruta responde 404, como en /rutas. */
     @Test
     void endpointMotivoSinRutaConEstacionInexistenteRespondeNotFound() throws Exception {

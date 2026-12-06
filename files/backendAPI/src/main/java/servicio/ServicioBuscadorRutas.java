@@ -44,6 +44,8 @@ public class ServicioBuscadorRutas {
     public static final int MAX_ESPERA_MINUTOS = 120;
     /** Veces que se puede retrasar la salida para evitar una espera nocturna. */
     private static final int MAX_REINTENTOS = 5;
+    /** Horizonte máximo para sugerir una próxima salida si no se encuentra ruta en la fecha pedida. */
+    private static final int DIAS_HORIZONTE_PRIMERA_SALIDA = 7;
     /** Máximo de trenes por ruta. En la red actual bastan 4 (3 transbordos). */
     private static final int MAX_TRENES = 6;
     /** Límite de pasos de la búsqueda en profundidad, para acotar el tiempo de respuesta. */
@@ -221,6 +223,35 @@ public class ServicioBuscadorRutas {
     }
 
     /** Rutas que llegan como máximo a la fecha y hora indicadas (Billete Sencillo por defecto). */
+
+    /**
+     * Busca la primera salida real que se pueda ofrecer a partir del instante indicado. La consulta
+     * de rutas cubre como máximo dos días, así que se avanza día a día para encontrar servicios con
+     * calendarios semanales o excepciones GTFS posteriores. Devuelve null si no hay una ruta en el
+     * horizonte de siete días.
+     */
+    public LocalDateTime buscarPrimeraSalidaDisponible(Estacion origen, Estacion destino, LocalDateTime desde) {
+        if (origen == null || destino == null || desde == null || origen.getId().equals(destino.getId())) {
+            return null;
+        }
+
+        LocalDateTime limite = desde.withSecond(0).withNano(0);
+        for (int dia = 0; dia <= DIAS_HORIZONTE_PRIMERA_SALIDA; dia++) {
+            LocalDateTime consulta = dia == 0
+                    ? limite
+                    : limite.toLocalDate().plusDays(dia).atStartOfDay();
+            LocalDateTime primera = buscarRutas(origen, destino, consulta).stream()
+                    .map(Ruta::getFechaHoraSalida)
+                    .filter(Objects::nonNull)
+                    .filter(salida -> !salida.isBefore(limite))
+                    .min(Comparator.naturalOrder())
+                    .orElse(null);
+            if (primera != null) return primera;
+        }
+        return null;
+    }
+
+    /** Rutas que llegan como máximo a la fecha y hora indicadas, con GTFS y retrasos Renfe activos. */
     public List<Ruta> buscarRutasLlegadaAntes(Estacion origen, Estacion destino, LocalDateTime limiteLlegada) {
         return buscarRutasLlegadaAntes(origen, destino, limiteLlegada, TipoTituloTransporte.BILLETE_SENCILLO);
     }
