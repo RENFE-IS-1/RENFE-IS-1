@@ -114,7 +114,8 @@
         .mapa-ficha .mapa-ficha-acciones button { font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer; }
         .mapa-ficha .mapa-ficha-acciones button.principal { background: #E2001A; border-color: #E2001A; color: #fff; }
         .mapa-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
-        .mapa-barra input[type=search] { flex: 1 1 220px; max-width: 340px; font-size: 14px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+        .mapa-buscador-wrap { position: relative; flex: 1 1 220px; max-width: 340px; }
+        .mapa-barra input[type=text] { width: 100%; font-size: 14px; padding: 7px 32px 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
         .mapa-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; color: #64748b; }
         .mapa-chip { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 2px solid var(--c, #64748b); background: var(--c, #64748b); color: var(--t, #fff); cursor: pointer; }
         .mapa-chip[aria-pressed="false"] { background: #fff; color: #94a3b8; border-color: #cbd5e1; text-decoration: line-through; }
@@ -212,10 +213,14 @@
                         <i class="fa-solid fa-diagram-project mr-1.5"></i>Mapa de líneas
                     </button>
                     <button type="button" aria-controls="sec-incidencias" aria-pressed="false" onclick="cambiarPestana('incidencias')" id="tab-incidencias" class="tab-btn px-3.5 py-2 rounded-lg">
-                        <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Incidencias
-                        <!-- Incidencias activas en las líneas frecuentes del usuario (US-031) -->
-                        <span id="badgeIncidenciasMisLineas" class="hidden ml-1 min-w-[18px] px-1 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-extrabold"
-                              title="Incidencias activas en tus líneas"></span>
+                        <i class="fa-solid fa-circle-dot text-emerald-600 text-xs absolute left-3.5 top-3.5"></i>
+                                <input type="text" id="origen" placeholder="Ej: Atocha" required autocomplete="off" role="combobox"
+                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="origenSugerencias"
+                                    class="w-full pl-9 pr-9 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
+                                <button type="button" id="origenLimpiar" aria-label="Borrar estación de origen"
+                                    class="hidden absolute right-2.5 top-2 w-6 h-6 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 flex items-center justify-center text-xs transition">&times;</button>
+                                <div id="origenSugerencias" role="listbox" aria-label="Sugerencias de estación de origen"
+                                    class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
                     </button>
                     <!-- Solo se muestra a los usuarios con rol ANALISTA (US-008, US-030) -->
                     <button type="button" aria-controls="sec-analisis" aria-pressed="false" onclick="cambiarPestana('analisis')" id="tab-analisis" class="tab-btn hidden px-3.5 py-2 rounded-lg">

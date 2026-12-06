@@ -7,8 +7,10 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class BuscadorEstaciones {
+    private static final Pattern DIACRITICOS = Pattern.compile("\\p{M}");
     private final RedTransporte red;
 
     public BuscadorEstaciones(RedTransporte red) {
@@ -44,7 +46,7 @@ public class BuscadorEstaciones {
         }
 
         // 4. Si no encontro nada por contención, busca coincidencias aproximadas (tolerancia a erratas)
-        if (resultado.isEmpty() && buscado.length() >= 4) {
+        if (resultado.isEmpty() && buscado.length() >= 3) {
             for (Estacion e : red.getAllEstaciones()) {
                 String norm = normalizar(e.getNombre());
                 if (esSimilar(buscado, norm) || contienePalabraSimilar(buscado, norm)) {
@@ -59,7 +61,8 @@ public class BuscadorEstaciones {
 
     public static String normalizar(String texto) {
         if (texto == null) return "";
-        return Normalizer.normalize(texto, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase().trim();
+        String descompuesto = Normalizer.normalize(texto, Normalizer.Form.NFD);
+        return DIACRITICOS.matcher(descompuesto).replaceAll("").toLowerCase().trim();
     }
 
     private static boolean esSimilar(String s1, String s2) {
@@ -90,9 +93,27 @@ public class BuscadorEstaciones {
      * en el nombre principal no falle por la longitud de los calificadores.
      */
     private static boolean contienePalabraSimilar(String buscado, String nombre) {
-        for (String palabra : nombre.split("[^\\p{L}\\p{N}]+")) {
-            if (esSimilar(buscado, palabra)) return true;
+        String[] palabrasNombre = nombre.split("[^\\p{L}\\p{N}]+");
+        String[] palabrasBuscadas = buscado.split("[^\\p{L}\\p{N}]+");
+
+        if (palabrasBuscadas.length <= 1) {
+            for (String palabra : palabrasNombre) {
+                if (esSimilar(buscado, palabra)) return true;
+            }
+            return false;
         }
-        return false;
+
+        for (String pb : palabrasBuscadas) {
+            if (pb.length() < 3) continue;
+            boolean coincide = false;
+            for (String pn : palabrasNombre) {
+                if (pn.contains(pb) || esSimilar(pb, pn)) {
+                    coincide = true;
+                    break;
+                }
+            }
+            if (!coincide) return false;
+        }
+        return true;
     }
 }

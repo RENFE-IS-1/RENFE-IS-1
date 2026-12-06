@@ -183,6 +183,22 @@ public class RutasController {
         return buscadorEstaciones.buscar(nombre);
     }
 
+    public record EstacionSugerencia(String id, String nombre, double latitud, double longitud, List<String> lineas) {}
+
+    /** US-020: Sugerencias de estaciones con sus líneas para distinguir nombres parecidos. */
+    @GetMapping("/estaciones/sugerencias")
+    public List<EstacionSugerencia> sugerenciasEstaciones(@RequestParam(name = "nombre") String nombre) {
+        if (nombre == null || nombre.trim().length() < 2) return List.of();
+        return buscadorEstaciones.buscar(nombre).stream()
+                .map(e -> new EstacionSugerencia(
+                        e.getId(),
+                        e.getNombre(),
+                        e.getLatitud(),
+                        e.getLongitud(),
+                        consultaLlegadas.lineasDeEstacion(e)))
+                .toList();
+    }
+
     @GetMapping("/estaciones/{id}/llegadas")
     public List<LlegadaDTO> llegadas(
             @PathVariable("id") String id,

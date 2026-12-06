@@ -5,6 +5,7 @@ import com.backendapi.modelo.InformeImpactoIncidencias;
 import com.backendapi.modelo.Usuario;
 import com.backendapi.servicio.ServicioAccesibilidadZonas;
 import com.backendapi.servicio.ServicioAnalisisIncidencias;
+import com.backendapi.servicio.ServicioComparacionPeriodos;
 import com.backendapi.servicio.ServicioUsuarios;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -20,6 +21,7 @@ import java.util.List;
  *
  * - GET /api/analisis/incidencias: impacto de las incidencias en un periodo (US-030).
  * - POST /api/analisis/accesibilidad: zonas mal comunicadas (US-008).
+ * - GET /api/analisis/comparacion: comparar indicadores entre dos periodos (US-029).
  */
 @RestController
 @RequestMapping("/api/analisis")
@@ -31,13 +33,15 @@ public class AnalisisController {
     private final ServicioUsuarios servicioUsuarios;
     private final ServicioAnalisisIncidencias servicioAnalisis;
     private final ServicioAccesibilidadZonas servicioAccesibilidad;
+    private final ServicioComparacionPeriodos servicioComparacion;
 
     /** Recibe el servicio de usuarios (para la sesión) y los de análisis (Spring los inyecta). */
     public AnalisisController(ServicioUsuarios servicioUsuarios, ServicioAnalisisIncidencias servicioAnalisis,
-                              ServicioAccesibilidadZonas servicioAccesibilidad) {
+                              ServicioAccesibilidadZonas servicioAccesibilidad, ServicioComparacionPeriodos servicioComparacion) {
         this.servicioUsuarios = servicioUsuarios;
         this.servicioAnalisis = servicioAnalisis;
         this.servicioAccesibilidad = servicioAccesibilidad;
+        this.servicioComparacion = servicioComparacion;
     }
 
     /**
@@ -78,5 +82,25 @@ public class AnalisisController {
             @RequestParam(value = "incidencias", required = false) List<Long> incidencias) {
         Usuario usuario = servicioUsuarios.obtenerUsuarioPorToken(auth);
         return servicioAnalisis.analizarImpacto(usuario, desde, hasta, linea, incidencias, LocalDateTime.now(MADRID));
+    }
+
+    /**
+     * US-029: Compara indicadores de servicio entre dos periodos (solo ANALISTA).
+     */
+    @GetMapping("/comparacion")
+    public ServicioComparacionPeriodos.InformeComparacionPeriodos compararPeriodos(
+            @RequestHeader(value = "Authorization", required = false) String auth,
+            @RequestParam("indicador") ServicioComparacionPeriodos.IndicadorComparacion indicador,
+            @RequestParam("p1Desde") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate p1Desde,
+            @RequestParam("p1Hasta") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate p1Hasta,
+            @RequestParam("p2Desde") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate p2Desde,
+            @RequestParam("p2Hasta") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate p2Hasta,
+            @RequestParam(value = "linea", required = false) String linea,
+            @RequestParam(value = "zona", required = false) String zona,
+            @RequestParam(value = "minDias", required = false) Integer minDias) {
+        Usuario usuario = servicioUsuarios.obtenerUsuarioPorToken(auth);
+        return servicioComparacion.comparar(
+                usuario, indicador, p1Desde, p1Hasta, p2Desde, p2Hasta,
+                linea, zona, minDias, LocalDateTime.now(MADRID));
     }
 }
