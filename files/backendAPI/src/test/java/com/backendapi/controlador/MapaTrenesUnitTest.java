@@ -3,6 +3,7 @@ package com.backendapi.controlador;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -60,77 +61,99 @@ class MapaTrenesUnitTest {
         assertTrue(((List<?>) res.get("trenes")).isEmpty());
     }
 
-    /*
-     * TODO (Diego e Íñigo): los dos tests de abajo están comentados porque fallan. Esperan un
-     * comportamiento que RutasController.obtenerTrenesParaMapa() (US-024) no tiene todavía.
-     * Hay que decidir entre los dos qué comportamiento es el correcto y, según eso, cambiar el
-     * controlador (Íñigo, autor de US-024) o los tests (Diego, autor de este archivo). Después hay que
-     * descomentarlos y comprobar que pasan con "mvnw test".
-     *
-     * 1) getTrenesMapa_ignoraVehiculosSinCoordenadasOConCoordenadasInvalidas
-     *    - Falla en: assertTrue(trenes.isEmpty()) -> el tren con latitud 95 sigue apareciendo.
-     *    - Causa: el controlador solo descarta los trenes con coordenadas exactamente (0, 0).
-     *    - Qué hacer: o bien el controlador descarta las coordenadas fuera de rango
-     *      (latitud fuera de [-90, 90] o longitud fuera de [-180, 180]), o bien el test pasa a
-     *      comprobar el caso (0, 0), que es el que el controlador sí filtra.
-     *
-     * 2) getTrenesMapa_trenConRetraso_incluyeSegundosDeRetrasoYColorDeLinea
-     *    - Falla en: assertEquals("#75B6E5", color) -> el campo "color" es null.
-     *    - Causa: el controlador no añade el campo "color" a cada tren. (El frontend, index.html,
-     *      ahora no lo usa: calcula el color de cada línea por su cuenta.)
-     *    - Qué hacer: o bien el controlador añade "color" con "#" + el color de la línea
-     *      (red.getLinea(...).getColor()), o bien el test quita esa comprobación.
-     *    - Ojo: después fallará también assertEquals(240, retrasoSegundos). El test mete el retraso con
-     *      red.reemplazarRetrasos(...), pero el controlador no lee el retraso del propio viaje: lo saca
-     *      de consultaLlegadas.proximasLlegadas(estA, ahora(), ...), así que el resultado depende de la
-     *      hora a la que se ejecute el test. O el controlador lee el retraso del tripId del tren, o el
-     *      test deja de comprobar ese valor exacto.
-     *
-     * Comentado por Pedro en el Sprint 5 para poder ejecutar el resto de tests.
-     */
+    /** Los vehículos sin posición o con coordenadas imposibles no se pintan. */
+    @Test
+    void getTrenesMapa_ignoraVehiculosSinCoordenadasOConCoordenadasInvalidas() {
+        GtfsRtJsonDto.VehiclePosition sinPos = new GtfsRtJsonDto.VehiclePosition();
+        GtfsRtJsonDto.VehiclePosition fueraDeRango = vehiculo("1000_C1_TEST", 95.0, -3.7);
+        GtfsRtJsonDto.VehiclePosition enCero = vehiculo("1000_C1_TEST", 0.0, 0.0);
 
-    // @Test
-    // void getTrenesMapa_ignoraVehiculosSinCoordenadasOConCoordenadasInvalidas() {
-    //     GtfsRtJsonDto.VehiclePosition sinPos = new GtfsRtJsonDto.VehiclePosition();
-    //
-    //     GtfsRtJsonDto.Position posInvalida = new GtfsRtJsonDto.Position();
-    //     posInvalida.setLatitude(95.0);
-    //     posInvalida.setLongitude(-3.7);
-    //     GtfsRtJsonDto.VehiclePosition fueraDeRango = new GtfsRtJsonDto.VehiclePosition();
-    //     fueraDeRango.setPosition(posInvalida);
-    //
-    //     when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(sinPos, fueraDeRango));
-    //
-    //     Map<String, Object> res = controller.obtenerTrenesParaMapa();
-    //
-    //     assertEquals(true, res.get("disponible"));
-    //     assertTrue(((List<?>) res.get("trenes")).isEmpty());
-    // }
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(sinPos, fueraDeRango, enCero));
 
-    // @Test
-    // @SuppressWarnings("unchecked")
-    // void getTrenesMapa_trenConRetraso_incluyeSegundosDeRetrasoYColorDeLinea() {
-    //     red.reemplazarRetrasos(Map.of("1000_C1_TEST", List.of(RetrasoParada.deTodoElViaje(240))));
-    //
-    //     GtfsRtJsonDto.Trip trip = new GtfsRtJsonDto.Trip();
-    //     trip.setTripId("1000_C1_TEST");
-    //
-    //     GtfsRtJsonDto.Position pos = new GtfsRtJsonDto.Position();
-    //     pos.setLatitude(40.4393);
-    //     pos.setLongitude(-3.6866);
-    //
-    //     GtfsRtJsonDto.VehiclePosition vp = new GtfsRtJsonDto.VehiclePosition();
-    //     vp.setTrip(trip);
-    //     vp.setPosition(pos);
-    //
-    //     when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(vp));
-    //
-    //     Map<String, Object> res = controller.obtenerTrenesParaMapa();
-    //     List<Map<String, Object>> trenes = (List<Map<String, Object>>) res.get("trenes");
-    //
-    //     assertEquals(1, trenes.size());
-    //     assertEquals("C1", trenes.get(0).get("linea"));
-    //     assertEquals("#75B6E5", trenes.get(0).get("color"));
-    //     assertEquals(240, trenes.get(0).get("retrasoSegundos"));
-    // }
+        Map<String, Object> res = controller.obtenerTrenesParaMapa();
+
+        assertEquals(true, res.get("disponible"));
+        assertTrue(((List<?>) res.get("trenes")).isEmpty());
+    }
+
+    /** US-024, criterios 2 y 5: línea, color, destino, próxima parada y el retraso de ESE tren. */
+    @Test
+    void getTrenesMapa_trenConRetraso_incluyeSuRetrasoDestinoProximaParadaYColor() {
+        red.reemplazarRetrasos(Map.of("1000_C1_TEST", List.of(RetrasoParada.deTodoElViaje(240))));
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(vehiculo("1000_C1_TEST", 40.4393, -3.6866)));
+
+        Map<String, Object> tren = unicoTren(controller.obtenerTrenesParaMapa());
+
+        assertEquals("C1", tren.get("linea"));
+        assertEquals("#75B6E5", tren.get("color"));
+        assertEquals(240, tren.get("retrasoSegundos"));
+        assertEquals("Chamartín", tren.get("destino"));
+        assertEquals("Chamartín", tren.get("proximaParada"));
+    }
+
+    /** Recién salido de Atocha hacia Chamartín, la próxima parada es Chamartín, no Atocha. */
+    @Test
+    void getTrenesMapa_proximaParadaEsLaSiguienteSiYaHaDejadoAtrasLaMasCercana() {
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(vehiculo("1000_C1_TEST", 40.4100, -3.6904)));
+        assertEquals("Chamartín", unicoTren(controller.obtenerTrenesParaMapa()).get("proximaParada"));
+    }
+
+    /** El retraso de otro tren de la misma línea no se atribuye a este (antes se cogía el de la estación). */
+    @Test
+    void getTrenesMapa_noUsaElRetrasoDeOtroTren() {
+        red.addViaje(new Viaje("1000_C1_OTRO", "R_C1", "SVC"));
+        red.addParadaHorario(new ParadaHorario("1000_C1_OTRO", 28900, 28900, "18000", 1));
+        red.addParadaHorario(new ParadaHorario("1000_C1_OTRO", 29800, 29800, "17000", 2));
+        red.reemplazarRetrasos(Map.of("1000_C1_OTRO", List.of(RetrasoParada.deTodoElViaje(600))));
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(vehiculo("1000_C1_TEST", 40.4393, -3.6866)));
+
+        assertEquals(0, unicoTren(controller.obtenerTrenesParaMapa()).get("retrasoSegundos"));
+    }
+
+    /** US-024 criterios 3 y 4 / US-012 criterio 5: la hora es la de la última descarga, y es antigua a los 2 minutos. */
+    @Test
+    void getTrenesMapa_horaDeLaUltimaDescargaYAvisoDeDatosAntiguos() {
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(vehiculo("1000_C1_TEST", 40.4393, -3.6866)));
+
+        long hace30s = System.currentTimeMillis() - 30_000;
+        when(actualizador.getUltimaDescargaPosicionesMs()).thenReturn(hace30s);
+        Map<String, Object> reciente = controller.obtenerTrenesParaMapa();
+        assertEquals(Instant.ofEpochMilli(hace30s).toString(), reciente.get("actualizado"));
+        assertEquals(false, reciente.get("obsoleto"));
+
+        long hace5min = System.currentTimeMillis() - 5 * 60_000;
+        when(actualizador.getUltimaDescargaPosicionesMs()).thenReturn(hace5min);
+        Map<String, Object> antigua = controller.obtenerTrenesParaMapa();
+        assertEquals(Instant.ofEpochMilli(hace5min).toString(), antigua.get("actualizado"));
+        assertEquals(true, antigua.get("obsoleto"));
+    }
+
+    /** Sin ninguna descarga correcta todavía no hay hora: la web dice que no hay posiciones. */
+    @Test
+    void getTrenesMapa_sinDescargaCorrecta_sinHora() {
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of());
+        when(actualizador.getUltimaDescargaPosicionesMs()).thenReturn(-1L);
+        Map<String, Object> res = controller.obtenerTrenesParaMapa();
+        assertNull(res.get("actualizado"));
+        assertEquals(false, res.get("obsoleto"));
+    }
+
+    private static GtfsRtJsonDto.VehiclePosition vehiculo(String tripId, double lat, double lon) {
+        GtfsRtJsonDto.Trip trip = new GtfsRtJsonDto.Trip();
+        trip.setTripId(tripId);
+        GtfsRtJsonDto.Position pos = new GtfsRtJsonDto.Position();
+        pos.setLatitude(lat);
+        pos.setLongitude(lon);
+        GtfsRtJsonDto.VehiclePosition vp = new GtfsRtJsonDto.VehiclePosition();
+        vp.setTrip(trip);
+        vp.setPosition(pos);
+        return vp;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> unicoTren(Map<String, Object> respuesta) {
+        List<Map<String, Object>> trenes = (List<Map<String, Object>>) respuesta.get("trenes");
+        assertEquals(1, trenes.size());
+        return trenes.get(0);
+    }
 }
