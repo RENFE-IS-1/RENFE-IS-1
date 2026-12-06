@@ -63,6 +63,32 @@ public class Ruta {
     		this.coronaAbonoRequerida = coronaAbonoRequerida;
     }
     
+    // US-027: resultado de comparar la ruta con el título guardado del viajero. null si no hay título
+    // que comprobar (Billete Sencillo o sin sesión).
+    private CoberturaTitulo coberturaTitulo;
+    private String motivoCobertura;
+    private Integer tramoFueraDeCobertura;
+
+    /**
+     * US-027: guarda si el título del viajero cubre la ruta, el precio que pagaría con él (el del
+     * billete sencillo si no la cubre) y, si lo hay, el índice del primer tramo que queda fuera.
+     */
+    public void aplicarTitulo(TipoTituloTransporte titulo, CoberturaTitulo cobertura, Double precio,
+                              String motivo, Integer tramoFuera) {
+        this.tituloTransporte = titulo.getNombre();
+        this.soporteTarjeta = titulo.getTarjetaSoporte();
+        this.coberturaTitulo = cobertura;
+        this.precio = precio;
+        this.motivoCobertura = motivo;
+        this.tramoFueraDeCobertura = tramoFuera;
+    }
+
+    public CoberturaTitulo getCoberturaTitulo() { return coberturaTitulo; }
+    /** Explicación para el viajero de por qué la ruta está o no cubierta. */
+    public String getMotivoCobertura() { return motivoCobertura; }
+    /** Índice (en {@link #getTramos()}) del primer tramo que sale de lo que cubre el título, o null. */
+    public Integer getTramoFueraDeCobertura() { return tramoFueraDeCobertura; }
+
     public String getTituloTransporte() { return tituloTransporte; }
     public String getSoporteTarjeta() { return soporteTarjeta; }
     public String getAmbitoZonal() { return ambitoZonal; }

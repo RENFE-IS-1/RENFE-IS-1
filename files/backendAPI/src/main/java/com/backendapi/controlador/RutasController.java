@@ -14,6 +14,7 @@ import modelo.Ruta;
 import modelo.TipoTituloTransporte;
 import repositorio.RedTransporte;
 import servicio.ComparadoresRuta;
+import servicio.ComprobadorTituloTransporte;
 import servicio.ServicioBuscadorRutas;
 import servicio.ServicioComparadorRutas;
 
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -45,6 +47,7 @@ public class RutasController {
     private final ConsultaLlegadas consultaLlegadas;
     private final ServicioBuscadorRutas buscadorRutas;
     private final ServicioComparadorRutas comparadorRutas;
+    private final ComprobadorTituloTransporte comprobadorTitulo;
     private final ActualizadorTiempoReal actualizadorTiempoReal;
 
     public RutasController(RedTransporte red, BuscadorEstaciones buscadorEstaciones,
@@ -61,6 +64,7 @@ public class RutasController {
         this.consultaLlegadas = consultaLlegadas;
         this.buscadorRutas = buscadorRutas;
         this.comparadorRutas = new ServicioComparadorRutas();
+        this.comprobadorTitulo = new ComprobadorTituloTransporte();
         this.actualizadorTiempoReal = actualizadorTiempoReal;
     }
 
@@ -257,7 +261,12 @@ public class RutasController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime salida,
             @RequestParam(name = "modo", required = false, defaultValue = "salida") String modo,
             @RequestParam(name = "criterio", required = false, defaultValue = "tiempo") String criterio,
-            @RequestParam(name = "titulo", required = false, defaultValue = "BILLETE_SENCILLO") String titulo) {
+            @RequestParam(name = "titulo", required = false, defaultValue = "BILLETE_SENCILLO") String titulo,
+            @RequestParam(name = "zonaAbono", required = false) String zonaAbono,
+            @RequestParam(name = "tituloOrigen", required = false) String tituloOrigen,
+            @RequestParam(name = "tituloDestino", required = false) String tituloDestino,
+            @RequestParam(name = "caducidadTitulo", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate caducidadTitulo) {
 
         LocalDateTime hora = salida != null ? salida : ahora();
         if (!"salida".equalsIgnoreCase(modo) && !"llegada".equalsIgnoreCase(modo)) {
@@ -268,15 +277,19 @@ public class RutasController {
         Estacion estacionOrigen = estacion(origen);
         Estacion estacionDestino = estacion(destino);
         List<Ruta> encontradas;
+        // Las rutas se calculan con el precio del billete sencillo; después se comprueba si el título
+        // del viajero las cubre y solo entonces se aplica su precio (US-027, criterios 4 a 6 y 8).
         if ("salida".equalsIgnoreCase(modo)) {
-            encontradas = buscadorRutas.buscarRutas(estacionOrigen, estacionDestino, hora, tipoTitulo);
+            encontradas = buscadorRutas.buscarRutas(estacionOrigen, estacionDestino, hora);
         } else {
-            encontradas = buscadorRutas.buscarRutasLlegadaAntes(estacionOrigen, estacionDestino, hora, tipoTitulo);
+            encontradas = buscadorRutas.buscarRutasLlegadaAntes(estacionOrigen, estacionDestino, hora);
         }
 
         if (encontradas.isEmpty()) {
             return encontradas;
         }
+        comprobadorTitulo.aplicar(encontradas, new ComprobadorTituloTransporte.TituloViajero(
+                tipoTitulo, zonaAbono, tituloOrigen, tituloDestino, caducidadTitulo));
         LocalDateTime ultimaDescarga = consultaLlegadas.horaUltimaDescargaTiempoReal();
         encontradas.forEach(r -> r.setUltimaActualizacionTiempoReal(ultimaDescarga));
 

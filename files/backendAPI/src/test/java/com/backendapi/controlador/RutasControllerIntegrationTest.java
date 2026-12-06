@@ -281,6 +281,27 @@ class RutasControllerIntegrationTest {
         assertEquals(true, servicioRutas.ultimaBusquedaLlegada);
     }
 
+    /** US-027: los datos del título viajan en la petición y una caducidad mal escrita da 400. */
+    @Test
+    void endpointRutasAceptaLosDatosDelTituloYRechazaCaducidadMalEscrita() throws Exception {
+        http.perform(get("/api/rutas")
+                .param("origen", "Atocha")
+                .param("destino", "Chamartín")
+                .param("salida", "2026-10-26T07:00:00")
+                .param("titulo", "ABONO_TRANSPORTES")
+                .param("zonaAbono", "A")
+                .param("caducidadTitulo", "2026-12-31"))
+                .andExpect(status().isOk());
+        assertEquals(atocha, servicioRutas.ultimoOrigen);
+
+        http.perform(get("/api/rutas")
+                .param("origen", "Atocha")
+                .param("destino", "Chamartín")
+                .param("titulo", "ABONO_TRANSPORTES")
+                .param("caducidadTitulo", "31/12/2026"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void endpointRutasRechazaModoHorarioDesconocido() throws Exception {
         http.perform(get("/api/rutas")

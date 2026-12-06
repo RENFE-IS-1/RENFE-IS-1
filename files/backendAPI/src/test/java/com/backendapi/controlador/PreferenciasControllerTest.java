@@ -228,4 +228,76 @@ class PreferenciasControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nombre").value("Trabajo"));
     }
+
+    /** US-027, criterios 1, 2, 3 y 7: guardar, ver, cambiar y borrar la tarjeta y el título. */
+    @Test
+    void gestionarTarjetaYTituloDeTransporte() throws Exception {
+        // Sin título guardado
+        mockMvc.perform(get("/api/usuarios/titulo").header("Authorization", authHeader))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configurado").value(false));
+
+        // Guardar un abono de zona B1 con caducidad
+        mockMvc.perform(put("/api/usuarios/titulo")
+                .header("Authorization", authHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"tarjetaSoporte": "Tarjeta Transporte Público (CRTM)", "tipoTitulo": "ABONO_TRANSPORTES",
+                         "zonaValidez": "b1", "fechaCaducidad": "2026-12-31", "avisosActivos": true}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configurado").value(true))
+                .andExpect(jsonPath("$.zonaValidez").value("B1"))
+                .andExpect(jsonPath("$.fechaCaducidad").value("2026-12-31"));
+
+        // Cambiarlo por un Bonotren con trayecto y desactivar los avisos
+        mockMvc.perform(put("/api/usuarios/titulo")
+                .header("Authorization", authHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"tarjetaSoporte": "+Renfe & Tú personalizada", "tipoTitulo": "BONOTREN",
+                         "trayectoOrigen": "Atocha", "trayectoDestino": "Getafe Centro", "avisosActivos": false}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipoTitulo").value("BONOTREN"))
+                .andExpect(jsonPath("$.trayectoDestino").value("Getafe Centro"))
+                .andExpect(jsonPath("$.avisosActivos").value(false));
+
+        // Borrarlo
+        mockMvc.perform(delete("/api/usuarios/titulo").header("Authorization", authHeader))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.configurado").value(false));
+    }
+
+    /** US-027, criterios 2 y 3: la tarjeta, el título y la zona solo se aceptan de sus listas. */
+    @Test
+    void tituloDeTransporteRechazaValoresFueraDeLasListas() throws Exception {
+        String[] peticiones = {
+                """
+                {"tarjetaSoporte": "Tarjeta inventada", "tipoTitulo": "ABONO_TRANSPORTES", "zonaValidez": "A"}
+                """,
+                """
+                {"tarjetaSoporte": "Tarjeta Multi", "tipoTitulo": "ABONO_ANUAL"}
+                """,
+                """
+                {"tarjetaSoporte": "Tarjeta Multi", "tipoTitulo": "ABONO_TRANSPORTES", "zonaValidez": "Z9"}
+                """,
+                """
+                {"tarjetaSoporte": "Tarjeta Multi", "tipoTitulo": "ABONO_TRANSPORTES", "fechaCaducidad": "31/12/2026"}
+                """
+        };
+        for (String peticion : peticiones) {
+            mockMvc.perform(put("/api/usuarios/titulo")
+                    .header("Authorization", authHeader)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(peticion))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    /** US-027, criterio 1: sin sesión no se puede guardar ni consultar el título. */
+    @Test
+    void tituloDeTransporteSinSesion_401() throws Exception {
+        mockMvc.perform(get("/api/usuarios/titulo")).andExpect(status().isUnauthorized());
+    }
 }

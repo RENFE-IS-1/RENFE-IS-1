@@ -1302,7 +1302,6 @@
         // ====================================================================================
         // TARJETA Y TÍTULO DE TRANSPORTE DEL VIAJERO (US-027)
         // ====================================================================================
-        const ORDEN_ZONAS_MADRID = ['0', 'A', 'B1', 'B2', 'B3', 'C1', 'C2'];
 
         function actualizarCamposTituloFormulario() {
             const tipo = document.getElementById('tituloTipo')?.value;
@@ -1379,72 +1378,42 @@
             }
         }
 
-        /** Evalúa si la ruta está cubierta por el título guardado del usuario (US-027 criterios 4, 5, 6 y 8). */
-        function evaluarCoberturaTituloUsuario(ruta, fechaViaje) {
-            const t = sesionUsuario.titulo;
-            if (!sesionUsuario.token || !t || !t.configurado || t.avisosActivos === false) return '';
-
-            const diaConsulta = fechaViaje || fechaActualRutaMadrid();
-            if (t.fechaCaducidad && diaConsulta > t.fechaCaducidad) {
-                return `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
-                    <i class="fa-solid fa-calendar-xmark mt-0.5 text-red-600"></i>
-                    <div><strong>Título caducado (${escaparHtml(t.fechaCaducidad)}):</strong> Tu ${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))} no está vigente para la fecha del viaje. Esta ruta no está cubierta.</div>
-                </div>`;
-            }
-
-            if (t.tipoTitulo === 'ABONO_TRANSPORTES') {
-                if (!t.zonaValidez) {
-                    return `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
-                        <i class="fa-solid fa-circle-exclamation mt-0.5 text-amber-600"></i>
-                        <div><strong>Zona no configurada:</strong> Indica la zona máxima de tu Abono Transportes en tu perfil para comprobar si cubre este trayecto.</div>
+        /**
+         * US-027 (criterios 5 y 8): aviso sobre si el título guardado cubre la ruta. Lo decide el servidor
+         * (campo coberturaTitulo); aquí solo se dibuja. Solo CUBIERTA sale en verde: un título caducado,
+         * sin zona, sin trayecto o una ruta sin precio nunca aparecen como cubiertos.
+         */
+        function evaluarCoberturaTituloUsuario(ruta) {
+            if (!ruta.coberturaTitulo) return '';
+            const motivo = escaparHtml(ruta.motivoCobertura || '');
+            const tramo = Number.isInteger(ruta.tramoFueraDeCobertura) ? ruta.tramos?.[ruta.tramoFueraDeCobertura] : null;
+            const detalleTramo = tramo
+                ? ` <span class="block mt-1">Tramo fuera: <strong>${escaparHtml(tramo.linea?.shortName || 'Cercanías')}</strong> de <strong>${escaparHtml(tramo.origen?.nombre || '')}</strong> a <strong>${escaparHtml(tramo.destino?.nombre || '')}</strong>.</span>`
+                : '';
+            const precioSencillo = ruta.precioDisponible
+                ? ` Precio con billete sencillo: <strong>${ruta.precioTotal.toFixed(2).replace('.', ',')} €</strong>.` : '';
+            switch (ruta.coberturaTitulo) {
+                case 'CUBIERTA':
+                    return `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs flex items-center gap-2" role="status">
+                        <i class="fa-solid fa-circle-check text-emerald-600" aria-hidden="true"></i>
+                        <div><strong>Trayecto cubierto.</strong> ${motivo}</div>
                     </div>`;
-                }
-                if (!ruta.precioDisponible || !ruta.coronaAbonoRequerida) {
-                    return `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
-                        <i class="fa-solid fa-circle-info mt-0.5 text-amber-600"></i>
-                        <div><strong>Cobertura no verificable:</strong> No hay información tarifaria suficiente para confirmar si tu Abono Zona ${escaparHtml(t.zonaValidez)} cubre todo el itinerario.</div>
-                    </div>`;
-                }
-                const idxUsuario = ORDEN_ZONAS_MADRID.indexOf(t.zonaValidez.toUpperCase());
-                const idxRequerida = ORDEN_ZONAS_MADRID.indexOf(ruta.coronaAbonoRequerida.toUpperCase());
-                if (idxUsuario >= 0 && idxRequerida >= 0 && idxUsuario < idxRequerida) {
-                    const tramosTren = (ruta.tramos || []).filter(tr => !tr.tramoAPie);
-                    const tramoFinal = tramosTren[tramosTren.length - 1];
-                    const detalleTramo = tramoFinal
-                        ? `Tramo afectado hacia <strong>${escaparHtml(tramoFinal.destino?.nombre || 'destino')}</strong> (${escaparHtml(tramoFinal.linea?.shortName || 'Cercanías')}).`
-                        : '';
+                case 'NO_CUBIERTA':
                     return `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
-                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600"></i>
-                        <div>
-                            <strong>Ruta fuera de tu zona de validez:</strong> Tienes configurado un <strong>Abono Zona ${escaparHtml(t.zonaValidez)}</strong>, pero este viaje llega hasta <strong>Zona ${escaparHtml(ruta.coronaAbonoRequerida)}</strong>. ${detalleTramo} Necesitas un billete o suplemento hasta Zona ${escaparHtml(ruta.coronaAbonoRequerida)}.
-                        </div>
+                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600" aria-hidden="true"></i>
+                        <div><strong>Ruta no cubierta por tu título.</strong> ${motivo}${precioSencillo}${detalleTramo}</div>
                     </div>`;
-                }
-                return `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs flex items-center gap-2" role="status">
-                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                    <div><strong>Trayecto cubierto al 100 %</strong> por tu <strong>Abono Transportes Zona ${escaparHtml(t.zonaValidez)}</strong> (${escaparHtml(t.tarjetaSoporte)}). Coste adicional: <strong>0,00 €</strong>.</div>
-                </div>`;
-            }
-
-            if ((t.tipoTitulo === 'BONOTREN' || t.tipoTitulo === 'IDA_REGRESO') && t.trayectoOrigen && t.trayectoDestino) {
-                const origRuta = sinTildes(ruta.tramos?.[0]?.origen?.nombre || '');
-                const destRuta = sinTildes(ruta.tramos?.[ruta.tramos.length - 1]?.destino?.nombre || '');
-                const origTit = sinTildes(t.trayectoOrigen);
-                const destTit = sinTildes(t.trayectoDestino);
-                const coincide = (origRuta.includes(origTit) && destRuta.includes(destTit)) || (origRuta.includes(destTit) && destRuta.includes(origTit));
-                if (!coincide) {
+                case 'CADUCADO':
                     return `<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
-                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600"></i>
-                        <div><strong>Trayecto no cubierto por tu ${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))}:</strong> Tu título es válido para <strong>${escaparHtml(t.trayectoOrigen)} ↔ ${escaparHtml(t.trayectoDestino)}</strong>, pero esta ruta discurre entre <strong>${escaparHtml(ruta.tramos?.[0]?.origen?.nombre || 'origen')}</strong> y <strong>${escaparHtml(ruta.tramos?.[ruta.tramos.length - 1]?.destino?.nombre || 'destino')}</strong>.</div>
+                        <i class="fa-solid fa-calendar-xmark mt-0.5 text-red-600" aria-hidden="true"></i>
+                        <div><strong>Título caducado.</strong> ${motivo} Esta ruta no está cubierta.${precioSencillo}</div>
                     </div>`;
-                }
-                return `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs flex items-center gap-2" role="status">
-                    <i class="fa-solid fa-circle-check text-emerald-600"></i>
-                    <div><strong>Trayecto cubierto</strong> por tu <strong>${escaparHtml(t.tipoTitulo.replace(/_/g, ' '))}</strong> (${escaparHtml(t.tarjetaSoporte)}).</div>
-                </div>`;
+                default: // NO_COMPROBABLE
+                    return `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs flex items-start gap-2" role="status">
+                        <i class="fa-solid fa-circle-exclamation mt-0.5 text-amber-600" aria-hidden="true"></i>
+                        <div><strong>No se puede comprobar tu título.</strong> ${motivo}</div>
+                    </div>`;
             }
-
-            return '';
         }
 
         // ==========================================
@@ -1903,8 +1872,16 @@
                     origen, destino, criterio, modo,
                     salida: `${fecha}T${hora}:00`
                 });
-                if (sesionUsuario.token && sesionUsuario.titulo?.configurado && sesionUsuario.titulo?.tipoTitulo) {
-                    parametros.set('titulo', sesionUsuario.titulo.tipoTitulo);
+                // US-027: el servidor compara cada ruta con el título guardado y ajusta el precio.
+                // Si el viajero ha desactivado los avisos (criterio 7) se busca como billete sencillo.
+                const tituloUsuario = sesionUsuario.titulo;
+                if (sesionUsuario.token && tituloUsuario?.configurado && tituloUsuario?.tipoTitulo
+                        && tituloUsuario.avisosActivos !== false) {
+                    parametros.set('titulo', tituloUsuario.tipoTitulo);
+                    if (tituloUsuario.zonaValidez) parametros.set('zonaAbono', tituloUsuario.zonaValidez);
+                    if (tituloUsuario.trayectoOrigen) parametros.set('tituloOrigen', tituloUsuario.trayectoOrigen);
+                    if (tituloUsuario.trayectoDestino) parametros.set('tituloDestino', tituloUsuario.trayectoDestino);
+                    if (tituloUsuario.fechaCaducidad) parametros.set('caducidadTitulo', tituloUsuario.fechaCaducidad);
                 }
                 const res = await fetch(`/api/rutas?${parametros.toString()}`);
                 
@@ -1977,7 +1954,10 @@
                     const esMejor = idx === 0;
                     const duracion = r.tiempoTotalMinutos || 0;
                     // US-034: billete sencillo por zonas para todo el viaje (no se suma por tramos)
-                    const precio = r.precioDisponible ? r.precioTotal.toFixed(2).replace('.', ',') + ' €' : 'No disponible';
+                    const precio = r.precioDisponible ? r.precioTotal.toFixed(2).replace('.', ',') + ' €' : 'Precio no disponible';
+                    // US-027: si el título del viajero cubre la ruta, el precio es el de ese título (0 € con abono)
+                    const etiquetaPrecio = r.coberturaTitulo === 'CUBIERTA' && r.tituloTransporte
+                        ? `Con ${escaparHtml(r.tituloTransporte)}` : 'Billete sencillo';
                     const detallePrecio = !r.precioDisponible ? ''
                         : (r.zonas ? `${r.zonas} ${r.zonas === 1 ? 'zona' : 'zonas'}` : '') + (r.zonaVerde ? (r.zonas ? ' + ' : '') + 'Zona Verde' : '');
                     const titulo = r.tituloTransporte ? escaparHtml(r.tituloTransporte) : '';
@@ -2001,7 +1981,7 @@
                                 <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
                                 <div class="flex items-center flex-wrap gap-5 text-right tabular-nums">
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
-                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Billete sencillo</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo del billete sencillo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
+                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">${etiquetaPrecio}</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Cambios</span><p class="font-extrabold text-slate-800 text-sm">${transbordos}</p></div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">A pie</span><p class="font-extrabold text-slate-800 text-sm">${minutosAPie} min</p></div>
                                 </div>
@@ -2031,7 +2011,7 @@
                             ${ambito ? `<span>· <strong>Ámbito:</strong> ${ambito}</span>` : ''}
                             ${corona ? `<span class="ml-auto inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 text-[#E2001A] font-bold">Abono ${corona}</span>` : ''}
                         </div>` : ''}
-                        ${evaluarCoberturaTituloUsuario(r, fecha)}
+                        ${evaluarCoberturaTituloUsuario(r)}
                         <div id="avisos-ruta-${idx}"></div>
                         <div class="border-t border-slate-100 pt-3 space-y-2">
                                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido <span class="normal-case font-medium tracking-normal">· pulsa un tramo para ver sus paradas</span></p>

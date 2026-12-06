@@ -34,6 +34,9 @@ public class PreferenciasController {
     static final Set<String> CRITERIOS = Set.of("tiempo", "precio", "transbordos");
     static final Set<String> ZONAS_VALIDAS = Set.of("0", "A", "B1", "B2", "B3", "C1", "C2");
     static final Set<String> TITULOS_VALIDOS = Set.of("BILLETE_SENCILLO", "IDA_REGRESO", "BONOTREN", "ABONO_TRANSPORTES");
+    /** US-027, criterio 2: la tarjeta se elige de esta lista (los mismos valores que el desplegable de la web). */
+    static final Set<String> TARJETAS_VALIDAS = Set.of("Tarjeta Transporte Público (CRTM)",
+            "+Renfe & Tú personalizada", "+Renfe & Tú no personalizada", "Tarjeta Multi");
 
     private final ServicioUsuarios servicioUsuarios;
     private final EstacionFavoritaRepository favoritaRepo;
@@ -174,8 +177,13 @@ public class PreferenciasController {
         if (req.tipoTitulo() == null || !TITULOS_VALIDOS.contains(req.tipoTitulo().trim().toUpperCase())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona un tipo de título de transporte válido.");
         }
-        if (req.tarjetaSoporte() == null || req.tarjetaSoporte().isBlank() || req.tarjetaSoporte().length() > MAX_TEXTO) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica una tarjeta soporte válida.");
+        if (req.tarjetaSoporte() == null || !TARJETAS_VALIDAS.contains(req.tarjetaSoporte().trim())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Elige una tarjeta de la lista.");
+        }
+
+        if ((req.trayectoOrigen() != null && req.trayectoOrigen().length() > MAX_TEXTO)
+                || (req.trayectoDestino() != null && req.trayectoDestino().length() > MAX_TEXTO)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre de la estación es demasiado largo.");
         }
 
         String zona = req.zonaValidez() != null && !req.zonaValidez().isBlank()

@@ -85,9 +85,11 @@ public class TarifasCercanias {
         int exterior = -1;
         for (String estacion : estacionesEnZonas) {
             String zona = zonaDe(estacion);
-            if (zona == null) continue;
+            // US-034, criterio 5: si una estación del viaje no tiene zona conocida no se inventa
+            // un precio (antes se saltaba y salía un precio más barato del real).
+            if (zona == null) return null;
             int anillo = ZONAS.indexOf(zona);
-            if (anillo < 0) continue;
+            if (anillo < 0) continue; // "V": estación de la Zona Verde, la cubre usaZonaVerde
             interior = Math.min(interior, anillo);
             exterior = Math.max(exterior, anillo);
         }
@@ -116,8 +118,27 @@ public class TarifasCercanias {
         }
 
         // 3. Precio según el título de transporte elegido
+        double precio = precio(numeroZonas, usaZonaVerde, tituloEfectivo);
+
+        return new Tarifa(
+                numeroZonas,
+                usaZonaVerde,
+                precio,
+                tituloEfectivo.getNombre(),
+                tituloEfectivo.getTarjetaSoporte(),
+                ambitoZonal,
+                coronaAbono
+        );
+    }
+
+    /**
+     * Precio de un viaje de {@code numeroZonas} zonas (más la Zona Verde si la usa) pagado con el
+     * título indicado. Con Abono Transportes es 0 €: solo se debe usar cuando ya se sabe que el
+     * abono cubre el viaje (lo comprueba {@link ComprobadorTituloTransporte}).
+     */
+    public static double precio(int numeroZonas, boolean usaZonaVerde, TipoTituloTransporte titulo) {
         double precio;
-        switch (tituloEfectivo) {
+        switch (titulo == null ? TipoTituloTransporte.BILLETE_SENCILLO : titulo) {
             case ABONO_TRANSPORTES -> precio = 0.0;
             case BONOTREN -> {
                 precio = numeroZonas == 0 ? 0 : PRECIO_BONOTREN_POR_ZONAS[numeroZonas];
@@ -128,16 +149,17 @@ public class TarifasCercanias {
                 if (usaZonaVerde) precio += PRECIO_ZONA_VERDE;
             }
         }
+        return Math.round(precio * 100) / 100.0;
+    }
 
-        return new Tarifa(
-                numeroZonas,
-                usaZonaVerde,
-                Math.round(precio * 100) / 100.0,
-                tituloEfectivo.getNombre(),
-                tituloEfectivo.getTarjetaSoporte(),
-                ambitoZonal,
-                coronaAbono
-        );
+    /** Posición de una zona de dentro hacia fuera (0 = zona 0, 6 = C2), o -1 si no es una zona por anillos. */
+    public static int indiceZona(String zona) {
+        return zona == null ? -1 : ZONAS.indexOf(zona.trim().toUpperCase());
+    }
+
+    /** Nombre de la zona en la posición indicada (inversa de {@link #indiceZona}). */
+    public static String zonaEn(int indice) {
+        return ZONAS.get(indice);
     }
 
     /** Lee el CSV de zonas del classpath. */
