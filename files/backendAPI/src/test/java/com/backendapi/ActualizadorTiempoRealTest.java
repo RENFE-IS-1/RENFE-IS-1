@@ -172,4 +172,24 @@ class ActualizadorTiempoRealTest {
         actualizador.actualizar();          // 70 s: un minuto después del reintento, descarga
         verify(cliente, times(3)).actualizarTiempoReal(red);
     }
+
+    /**
+     * US-024: la hora de las posiciones del mapa es la de la última descarga correcta de posiciones.
+     * Si una descarga posterior falla, se conserva la anterior (y el mapa avisará de datos antiguos).
+     */
+    @Test
+    void guardaLaHoraDeLaUltimaDescargaCorrectaDePosiciones() {
+        ActualizadorTiempoReal actualizador = crearActualizador(true);
+        org.junit.jupiter.api.Assertions.assertEquals(-1, actualizador.getUltimaDescargaPosicionesMs());
+
+        ahoraMs = 1_000;
+        descargaTermina(true);
+        actualizador.actualizar();
+        org.junit.jupiter.api.Assertions.assertEquals(1_000, actualizador.getUltimaDescargaPosicionesMs());
+
+        ahoraMs = 1_000 + INTERVALO_MS;
+        descargaTermina(false);
+        actualizador.actualizar();
+        org.junit.jupiter.api.Assertions.assertEquals(1_000, actualizador.getUltimaDescargaPosicionesMs());
+    }
 }

@@ -129,6 +129,11 @@
         .mapa-estado-trenes { font-size: 12px; color: #475569; }
         .mapa-estado-trenes[hidden] { display: none; }
         .mapa-estado-trenes.obsoleto { color: #b45309; font-weight: 600; }
+        .mapa-lineas-sin-trenes { flex-basis: 100%; font-size: 11px; color: #64748b; margin: 2px 0 0; }
+        .mapa-lineas-sin-trenes[hidden] { display: none; }
+        .mapa-tren-marcador { cursor: pointer; }
+        .mapa-ficha .mapa-ficha-datos { font-size: 12px; color: #334155; margin: 0 0 4px; }
+        .mapa-ficha .mapa-ficha-aviso { font-size: 12px; color: #b45309; font-weight: 600; margin: 4px 0 0; }
         .mapa-real-svg .mapa-trenes-obsoletos { opacity: .45; }
         .mapa-tren-marcador {
             transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -468,6 +473,7 @@
                     <input type="search" id="mapaBuscarEstacion" list="mapaListaEstaciones" placeholder="Buscar estación en el mapa..." aria-label="Buscar estación en el mapa" autocomplete="off">
                     <datalist id="mapaListaEstaciones"></datalist>
                     <div id="mapaFiltros" class="mapa-filtros" role="group" aria-label="Líneas visibles en el mapa"></div>
+                    <p id="mapaLineasSinTrenes" class="mapa-lineas-sin-trenes" role="status" aria-live="polite" hidden></p>
                 </div>
                <div class="flex flex-wrap items-center gap-2 mb-3">
                     <span class="text-xs font-semibold text-slate-500 mr-1">Capas en vivo:</span>
@@ -627,6 +633,10 @@
                         class="subtab-analisis flex-1 md:flex-none px-3.5 py-2 rounded-lg text-slate-600">
                         <i class="fa-solid fa-map-location-dot mr-1"></i>Zonas mal comunicadas
                     </button>
+                    <button type="button" id="subtab-comparacion" aria-pressed="false" onclick="cambiarSubpestanaAnalisis('comparacion')"
+                        class="subtab-analisis flex-1 md:flex-none px-3.5 py-2 rounded-lg text-slate-600">
+                        <i class="fa-solid fa-code-compare mr-1"></i>Comparar periodos
+                    </button>
                 </div>
             </div>
 
@@ -727,6 +737,80 @@
                     <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
                         <i class="fa-solid fa-map-location-dot text-3xl mb-2"></i>
                         <p>Añade una o varias zonas y pulsa «Analizar zonas».</p>
+                    </div>
+                </section>
+            </div>
+            <!-- Comparar periodos (US-029) -->
+            <div id="analisis-comparacion" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <section class="lg:col-span-4 card-surface rounded-2xl p-6">
+                    <h3 class="text-sm font-bold text-slate-800 mb-1">Comparar dos periodos</h3>
+                    <p class="text-xs text-slate-500 mb-4">Compara indicadores de servicio entre dos rangos de fechas.</p>
+                    <form class="space-y-4" onsubmit="event.preventDefault(); compararPeriodosAnalisis();">
+                        <div>
+                            <label for="compIndicador" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Indicador</label>
+                            <select id="compIndicador" onchange="alternarFiltroComparacion()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                                <option value="MINUTOS_INCIDENCIA_POR_LINEA">Minutos de incidencia por línea</option>
+                                <option value="TRENES_POR_HORA_POR_ZONA">Trenes por hora por zona</option>
+                            </select>
+                        </div>
+                        <fieldset class="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2">
+                            <legend class="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">Periodo 1 (base)</legend>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="compP1Desde" class="block text-[10px] font-bold text-slate-500 mb-1">Desde</label>
+                                    <input type="date" id="compP1Desde" required class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                                </div>
+                                <div>
+                                    <label for="compP1Hasta" class="block text-[10px] font-bold text-slate-500 mb-1">Hasta</label>
+                                    <input type="date" id="compP1Hasta" required class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                                </div>
+                            </div>
+                        </fieldset>
+                        <fieldset class="bg-slate-50 p-3 rounded-xl border border-slate-100 space-y-2">
+                            <legend class="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">Periodo 2 (comparado)</legend>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="compP2Desde" class="block text-[10px] font-bold text-slate-500 mb-1">Desde</label>
+                                    <input type="date" id="compP2Desde" required class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                                </div>
+                                <div>
+                                    <label for="compP2Hasta" class="block text-[10px] font-bold text-slate-500 mb-1">Hasta</label>
+                                    <input type="date" id="compP2Hasta" required class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                                </div>
+                            </div>
+                        </fieldset>
+                        <div id="bloqueCompLinea">
+                            <label for="compLinea" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Línea (opcional)</label>
+                            <select id="compLinea" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30"></select>
+                        </div>
+                        <div id="bloqueCompZona" class="hidden">
+                            <label for="compZona" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Zona tarifaria (opcional)</label>
+                            <select id="compZona" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                                <option value="">Todas las zonas</option>
+                                <option value="0">Zona 0</option>
+                                <option value="A">Zona A</option>
+                                <option value="B1">Zona B1</option>
+                                <option value="B2">Zona B2</option>
+                                <option value="B3">Zona B3</option>
+                                <option value="C1">Zona C1</option>
+                                <option value="C2">Zona C2</option>
+                                <option value="V">Zona Verde (C-9)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="compMinDias" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Días mínimos con datos</label>
+                            <input type="number" id="compMinDias" value="1" min="1" max="365"
+                                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
+                        </div>
+                        <button type="submit" class="w-full bg-[#E2001A] hover:bg-[#B80015] text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-code-compare"></i> Comparar periodos
+                        </button>
+                    </form>
+                </section>
+                <section id="resultadoComparacion" class="lg:col-span-8 space-y-4 min-w-0" aria-live="polite">
+                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                        <i class="fa-solid fa-code-compare text-3xl mb-2"></i>
+                        <p>Selecciona dos periodos y pulsa «Comparar periodos».</p>
                     </div>
                 </section>
             </div>
@@ -1985,7 +2069,7 @@
                         <div class="card-surface rounded-2xl p-6 ${esMejor ? 'border-red-300 ring-2 ring-red-500/15' : 'hover:border-slate-300'} transition relative space-y-4">
                             ${esMejor ? '<div class="absolute top-0 right-0 renfe-red text-white text-[10px] uppercase font-extrabold px-3.5 py-1 rounded-bl-xl rounded-tr-2xl tracking-wider shadow-xs">Opción Recomendada</div>' : ''}
                             <div class="flex flex-wrap justify-between items-center gap-3 pt-1">
-                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
+                                <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlVentajasRuta(r)}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
                                 <div class="flex items-center flex-wrap gap-5 text-right tabular-nums">
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
                                     <div><span class="text-[10px] font-bold text-slate-400 uppercase block">${etiquetaPrecio}</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
@@ -2204,6 +2288,17 @@
                     </summary>
                     ${htmlParadasTramo(paradas)}
                 </details>`;
+        }
+
+        // US-002, criterio 1: etiquetas con las ventajas de la ruta frente a las demás (las calcula el servidor).
+        const ICONOS_VENTAJA = {
+            'Más rápida': 'fa-bolt',
+            'Más barata': 'fa-euro-sign',
+            'Menos cambios': 'fa-shuffle',
+            'Sin tramos a pie': 'fa-person-walking-arrow-right'
+        };
+        function htmlVentajasRuta(ruta) {
+            return (ruta.ventajas || []).map(v => `<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800 mr-1.5"><i class="fa-solid ${ICONOS_VENTAJA[v] || 'fa-star'}" aria-hidden="true"></i>${escaparHtml(v)}</span>`).join('');
         }
 
         // US-022: acciones que se proponen según el motivo por el que no hay ruta.
@@ -3228,6 +3323,14 @@
                 const titulo = document.createElementNS(SVG_NS, 'title');
                 titulo.textContent = `Tren ${tren.linea || ''}${tren.destino ? ' → ' + tren.destino : ''}${tieneRetraso ? ` · Retraso: +${retraso} min` : ' · En hora'}`;
                 g.appendChild(titulo);
+                // US-024, criterio 5: al pulsar el tren se abre su ficha (línea, próxima parada y retraso)
+                g.setAttribute('role', 'button');
+                g.setAttribute('tabindex', '0');
+                g.setAttribute('aria-label', titulo.textContent);
+                g.addEventListener('click', ev => { ev.stopPropagation(); mostrarFichaTren(tren, estado); });
+                g.addEventListener('keydown', ev => {
+                    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); mostrarFichaTren(tren, estado); }
+                });
 
                 const pulso = tieneRetraso
                     ? `<circle cx="0" cy="0" r="8.5" fill="rgba(226, 0, 26, 0.35)" stroke="#E2001A" stroke-width="2" class="mapa-tren-pulso"/>`
@@ -3257,18 +3360,71 @@
                 const hora = new Date(estado.actualizado).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
                 const cuantos = `${situados} ${situados === 1 ? 'tren' : 'trenes'}`;
                 texto.textContent = estado.obsoleto
-                    ? `Posiciones sin actualizar desde las ${hora}: pueden no ser las actuales (${cuantos})`
+                    ? `Datos sin actualizar desde las ${hora}: las posiciones pueden no ser las actuales (${cuantos})`
                     : `${cuantos} en tiempo real · actualizado a las ${hora}`;
                 texto.classList.toggle('obsoleto', !!estado.obsoleto);
                 texto.hidden = false;
             }
+            const conTrenes = new Set((trenes || []).map(t => lineaDelMapa(t.linea)));
+            mostrarLineasSinTrenes(estado?.obsoleto ? new Set() : conTrenes);
             return situados;
+        }
+
+        /**
+         * US-024 criterio 7 / US-012 criterio 6: la leyenda dice qué líneas del mapa no tienen ahora
+         * ningún tren con posición en tiempo real (con datos antiguos, ninguna la tiene).
+         */
+        function mostrarLineasSinTrenes(lineasConTrenes) {
+            const nota = document.getElementById('mapaLineasSinTrenes');
+            if (!nota || !mapaVista.svg) return;
+            const lineasMapa = Object.keys(mapaLineas).filter(l => mapaVista.svg.querySelector(`[data-linea="${l}"]`));
+            const sin = lineasMapa.filter(l => !lineasConTrenes.has(l));
+            nota.textContent = !sin.length
+                ? 'Todas las líneas tienen trenes con posición en tiempo real.'
+                : sin.length === lineasMapa.length
+                    ? 'Ahora mismo ninguna línea tiene posiciones de trenes en tiempo real.'
+                    : `Sin posiciones en tiempo real ahora: ${sin.join(', ')}.`;
+            nota.hidden = false;
+        }
+
+        /** US-024, criterio 5: ficha de un tren con su línea, destino, próxima parada, retraso y hora del dato. */
+        function mostrarFichaTren(tren, estado) {
+            const v = mapaVista;
+            v.seleccionada = null;
+            const capaSel = v.svg?.querySelector('#mapa-capa-seleccion');
+            if (capaSel) capaSel.innerHTML = '';
+            const linea = lineaDelMapa(tren.linea);
+            const retraso = Math.round((tren.retrasoSegundos || 0) / 60);
+            const hora = estado?.actualizado
+                ? new Date(estado.actualizado).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : null;
+            const ficha = document.getElementById('mapaFicha');
+            ficha.setAttribute('aria-labelledby', 'mapaFichaTitulo');
+            ficha.innerHTML = `
+                <button type="button" class="mapa-ficha-cerrar" aria-label="Cerrar">&times;</button>
+                <h3 id="mapaFichaTitulo"></h3>
+                <div class="mapa-ficha-lineas"></div>
+                <p class="mapa-ficha-datos"><strong>Próxima parada:</strong> <span data-campo="proxima"></span></p>
+                <p class="mapa-ficha-datos"><strong>Retraso:</strong> ${retraso > 0 ? `+${retraso} min` : 'en hora'}</p>
+                ${hora ? `<p class="mapa-ficha-datos">Posición de las ${hora}</p>` : ''}
+                ${estado?.obsoleto ? '<p class="mapa-ficha-aviso">Datos sin actualizar: la posición puede no ser la actual.</p>' : ''}`;
+            ficha.querySelector('h3').textContent = `Tren ${tren.linea || ''}${tren.destino ? ' → ' + tren.destino : ''}`;
+            ficha.querySelector('[data-campo="proxima"]').textContent = tren.proximaParada || 'desconocida';
+            if (linea) {
+                const chip = document.createElement('span');
+                chip.textContent = linea;
+                chip.style.background = colorDeLinea(linea);
+                if (['C5', 'C10'].includes(linea)) chip.style.color = '#111827';
+                ficha.querySelector('.mapa-ficha-lineas').appendChild(chip);
+            }
+            ficha.querySelector('.mapa-ficha-cerrar').addEventListener('click', cerrarFichaEstacion);
+            ficha.hidden = false;
         }
 
         function limpiarTrenesMapa() {
             const capa = mapaVista.svg?.querySelector('#mapa-capa-trenes');
             if (capa) capa.innerHTML = '';
             document.getElementById('mapaEstadoTrenes').hidden = true;
+            mostrarLineasSinTrenes(new Set());
         }
 
         const INTERVALO_TRENES_MS = 30000;
@@ -3932,8 +4088,10 @@
         async function abrirPestanaAnalisis() {
             if (analisisInicializado) return;
             analisisInicializado = true;
-            document.getElementById('impactoLinea').innerHTML = '<option value="">Todas las líneas</option>'
+            const opcionesLineas = '<option value="">Todas las líneas</option>'
                 + LINEAS_INCIDENCIAS.map(l => `<option value="${l}">${l}</option>`).join('');
+            document.getElementById('impactoLinea').innerHTML = opcionesLineas;
+            document.getElementById('compLinea').innerHTML = opcionesLineas;
             ['impactoDesde', 'impactoHasta', 'impactoLinea'].forEach(id => {
                 document.getElementById(id).addEventListener('change', limpiarOpcionesIncidenciasAnalisis);
             });
@@ -3948,9 +4106,9 @@
                 .map(e => `<option value="${escaparHtml(e.nombre)}"></option>`).join('');
         }
 
-        /** Cambia entre las dos herramientas de análisis (impacto de incidencias y zonas). */
+        /** Cambia entre las herramientas de análisis (impacto de incidencias, zonas y comparación). */
         function cambiarSubpestanaAnalisis(cual) {
-            ['impacto', 'zonas'].forEach(s => {
+            ['impacto', 'zonas', 'comparacion'].forEach(s => {
                 const activo = s === cual;
                 document.getElementById(`analisis-${s}`).classList.toggle('hidden', !activo);
                 const boton = document.getElementById(`subtab-${s}`);
@@ -4410,6 +4568,129 @@
                 + bloqueListaAnalisis('Limitaciones', 'fa-scale-balanced', inf.limitaciones);
         }
 
+     // --- Comparar periodos (US-029) ---
+
+        function alternarFiltroComparacion() {
+            const porLinea = document.getElementById('compIndicador').value === 'MINUTOS_INCIDENCIA_POR_LINEA';
+            document.getElementById('bloqueCompLinea').classList.toggle('hidden', !porLinea);
+            document.getElementById('bloqueCompZona').classList.toggle('hidden', porLinea);
+        }
+
+        async function compararPeriodosAnalisis() {
+            const cont = document.getElementById('resultadoComparacion');
+            const indicador = document.getElementById('compIndicador').value;
+            const p1Desde = document.getElementById('compP1Desde').value;
+            const p1Hasta = document.getElementById('compP1Hasta').value;
+            const p2Desde = document.getElementById('compP2Desde').value;
+            const p2Hasta = document.getElementById('compP2Hasta').value;
+            const minDias = document.getElementById('compMinDias').value;
+
+            if (!p1Desde || !p1Hasta || !p2Desde || !p2Hasta) {
+                cont.innerHTML = tarjetaMensajeAnalisis('Indica las fechas de inicio y fin de ambos periodos.');
+                return;
+            }
+            if (p1Desde > p1Hasta || p2Desde > p2Hasta) {
+                cont.innerHTML = tarjetaMensajeAnalisis('La fecha de inicio no puede ser posterior a la de fin.');
+                return;
+            }
+
+            const params = new URLSearchParams({ indicador, p1Desde, p1Hasta, p2Desde, p2Hasta });
+            if (indicador === 'MINUTOS_INCIDENCIA_POR_LINEA') {
+                const linea = document.getElementById('compLinea').value;
+                if (linea) params.set('linea', linea);
+            } else {
+                const zona = document.getElementById('compZona').value;
+                if (zona) params.set('zona', zona);
+            }
+            if (minDias) params.set('minDias', minDias);
+
+            cont.innerHTML = tarjetaCargandoAnalisis();
+            try {
+                const res = await fetch(`/api/analisis/comparacion?${params}`, { headers: headersAuth() });
+                if (!res.ok) {
+                    cont.innerHTML = tarjetaMensajeAnalisis(await leerMensajeErrorAnalisis(res));
+                    return;
+                }
+                cont.innerHTML = htmlInformeComparacion(await res.json());
+            } catch (_) {
+                cont.innerHTML = tarjetaMensajeAnalisis('No se ha podido conectar con el servidor.');
+            }
+        }
+
+        function htmlInformeComparacion(inf) {
+            const p1 = inf.periodo1 || {};
+            const p2 = inf.periodo2 || {};
+            const unidad = escaparHtml(inf.unidad || '');
+            const filas = inf.filas || [];
+
+            const avisos = [];
+            if (inf.avisoHorarios) avisos.push(inf.avisoHorarios);
+            (inf.avisosCobertura || []).forEach(a => avisos.push(a));
+
+            const bloqueAvisos = avisos.length
+                ? `<div class="rounded-2xl p-4 bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1" role="status">
+                    ${avisos.map(a => `<p><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>${escaparHtml(a)}</p>`).join('')}
+                   </div>`
+                : '';
+
+            const resumen = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="card-surface rounded-2xl p-4">
+                        <p class="text-[10px] font-bold text-slate-500 uppercase">Periodo 1 (base)</p>
+                        <p class="text-sm font-bold text-slate-800 mt-1">${escaparHtml(p1.desde || '')} a ${escaparHtml(p1.hasta || '')}</p>
+                        <p class="text-[11px] text-slate-500">${p1.diasConDatos ?? 0} de ${p1.diasTotales ?? 0} días con datos</p>
+                    </div>
+                    <div class="card-surface rounded-2xl p-4">
+                        <p class="text-[10px] font-bold text-slate-500 uppercase">Periodo 2 (comparado)</p>
+                        <p class="text-sm font-bold text-slate-800 mt-1">${escaparHtml(p2.desde || '')} a ${escaparHtml(p2.hasta || '')}</p>
+                        <p class="text-[11px] text-slate-500">${p2.diasConDatos ?? 0} de ${p2.diasTotales ?? 0} días con datos</p>
+                    </div>
+                </div>`;
+
+            const cuerpoTabla = filas.length === 0
+                ? `<p class="text-xs text-slate-500">No hay datos para los filtros seleccionados.</p>`
+                : `<div class="overflow-x-auto">
+                    <table class="w-full text-xs text-slate-700 min-w-[520px]">
+                        <thead class="text-[10px] uppercase text-slate-500 text-left">
+                            <tr>
+                                <th class="pb-2 pr-3">Elemento</th>
+                                <th class="pb-2 pr-3 text-right">Periodo 1 (${unidad})</th>
+                                <th class="pb-2 pr-3 text-right">Periodo 2 (${unidad})</th>
+                                <th class="pb-2 pr-3 text-right">Diferencia</th>
+                                <th class="pb-2 text-right">Variación</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${filas.map(f => {
+                                const diff = Number(f.diferenciaAbsoluta || 0);
+                                const signo = diff > 0 ? '+' : '';
+                                const esIncidencia = inf.indicador === 'MINUTOS_INCIDENCIA_POR_LINEA';
+                                const clase = diff === 0 || !esIncidencia
+                                    ? 'text-slate-700'
+                                    : (diff > 0 ? 'text-red-700' : 'text-emerald-700');
+                                const pct = f.diferenciaPorcentual == null ? '—' : `${f.diferenciaPorcentual > 0 ? '+' : ''}${numeroAnalisis(f.diferenciaPorcentual)} %`;
+                                return `<tr class="border-t border-slate-100">
+                                    <td class="py-2 pr-3 font-bold">${escaparHtml(f.etiqueta || f.clave)}</td>
+                                    <td class="py-2 pr-3 text-right tabular-nums">${numeroAnalisis(f.valorPeriodo1)}</td>
+                                    <td class="py-2 pr-3 text-right tabular-nums">${numeroAnalisis(f.valorPeriodo2)}</td>
+                                    <td class="py-2 pr-3 text-right font-bold tabular-nums ${clase}">${signo}${numeroAnalisis(diff)}</td>
+                                    <td class="py-2 text-right font-bold tabular-nums ${clase}">${pct}</td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                   </div>`;
+
+            const tabla = `
+                <div class="card-surface rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-slate-800 mb-3">Resultados (${unidad})</h3>
+                    ${cuerpoTabla}
+                    ${inf.notaCausalidad ? `<p class="text-[11px] text-slate-500 mt-3"><i class="fa-solid fa-circle-info mr-1"></i>${escaparHtml(inf.notaCausalidad)}.</p>` : ''}
+                </div>`;
+
+            return resumen + bloqueAvisos + tabla;
+        }
+        
         function escaparHtml(valor) {
             return String(valor).replace(/[&<>"']/g, caracter => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
