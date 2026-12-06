@@ -17,7 +17,13 @@
         h1, h2, h3, .font-display { font-family: 'Plus Jakarta Sans', sans-serif; }
         .tabular-nums { font-variant-numeric: tabular-nums; }
         :where(button, a, input, select, [tabindex]):focus-visible { outline: 2px solid #8f0011; outline-offset: 2px; }
-
+		html { scroll-behavior: smooth; }
+        ::selection { background-color: #E2001A; color: #ffffff; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
         .renfe-header {
             background: linear-gradient(135deg, #b80015 0%, #E2001A 52%, #9e0012 100%);
             position: relative;
