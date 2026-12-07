@@ -338,17 +338,31 @@ public class ServicioComparacionPeriodos {
         return new ResumenPeriodo(desde, hasta, diasTotales, diasTotales, false, aviso);
     }
 
-    private boolean detectarCambioHorariosEntrePeriodos(LocalDate p1Desde, LocalDate p1Hasta,
-                                                        LocalDate p2Desde, LocalDate p2Hasta) {
-        if (red.getVersionHorarios() > 0) {
-            return true;
-        }
-        Instant fechaDatos = red.getFechaDatos();
-        if (fechaDatos == null) return false;
-        LocalDate fechaActualizacion = LocalDateTime.ofInstant(fechaDatos, MADRID).toLocalDate();
+    /**
+     * US-029, criterio 4: indica si los horarios de Renfe cambiaron dentro del tramo que cubren los dos
+     * periodos (desde el primer día del más antiguo hasta el último del más reciente). Se toman como
+     * fechas de cambio el primer día de validez de los horarios cargados y el día en que se
+     * descargaron. Antes se avisaba siempre que la app hubiera instalado horarios nuevos alguna vez,
+     * aunque el cambio fuera anterior a los dos periodos.
+     * Limitación: la app solo conoce los horarios cargados ahora, no el historial de versiones, así
+     * que un cambio anterior a la versión actual no se puede detectar.
+     */
+    boolean detectarCambioHorariosEntrePeriodos(LocalDate p1Desde, LocalDate p1Hasta,
+                                                LocalDate p2Desde, LocalDate p2Hasta) {
         LocalDate inicioGlobal = p1Desde.isBefore(p2Desde) ? p1Desde : p2Desde;
         LocalDate finGlobal = p1Hasta.isAfter(p2Hasta) ? p1Hasta : p2Hasta;
-        return fechaActualizacion.isAfter(inicioGlobal) && !fechaActualizacion.isAfter(finGlobal);
+        List<LocalDate> fechasDeCambio = new ArrayList<>();
+        if (red.hayCalendario() && red.getInicioValidez() != null) {
+            fechasDeCambio.add(red.getInicioValidez());
+        }
+        Instant fechaDatos = red.getFechaDatos();
+        if (fechaDatos != null) {
+            fechasDeCambio.add(LocalDateTime.ofInstant(fechaDatos, MADRID).toLocalDate());
+        }
+        // El cambio cuenta si ocurre después del primer día del tramo y no más tarde que el último:
+        // así una parte de los días usa unos horarios y otra parte, otros.
+        return fechasDeCambio.stream()
+                .anyMatch(f -> f.isAfter(inicioGlobal) && !f.isAfter(finGlobal));
     }
 
     private static FilaComparacion crearFila(String clave, String etiqueta, double v1, double v2) {
