@@ -97,7 +97,8 @@ public record InformeImpactoIncidencias(
     /**
      * Cobertura de los datos usados (criterio 3).
      *
-     * @param primerRegistroIncidencias inicio de la incidencia más antigua guardada (desde cuándo hay histórico)
+     * @param primerRegistroIncidencias inicio de la incidencia más antigua detectada por la aplicación o
+     *                                  declarada por un viajero (desde cuándo hay histórico), o null
      * @param periodoCubierto           si el histórico empieza antes del periodo analizado
      * @param referenciaCubierta        si el histórico empieza antes del periodo de referencia
      * @param incidenciasEnPeriodo      incidencias usadas del periodo analizado

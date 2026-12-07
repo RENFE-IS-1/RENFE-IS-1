@@ -183,6 +183,20 @@ class IncidenciasControllerTest {
                 .andExpect(jsonPath("$.fin").exists());
     }
 
+    /** US-031, criterio 4: las finalizadas hace poco solo salen en la lista general con recientes=true. */
+    @Test
+    void listar_conRecientes_incluyeLasFinalizadasHacePoco() throws Exception {
+        MvcResult declarada = declarar(sesionDeViajeroNuevo(), "C3", "AVERIA_TREN");
+        int id = objectMapper.readTree(declarada.getResponse().getContentAsString()).get("id").asInt();
+        mockMvc.perform(put("/api/incidencias/" + id + "/finalizar").header("Authorization", sesionDeGestor()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/incidencias").param("recientes", "true"))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].activa").value(false));
+        mockMvc.perform(get("/api/incidencias"))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")]").isEmpty());
+    }
+
     /** Un viajero no puede cerrar incidencias: 403. */
     @Test
     void finalizar_comoViajero_devuelve403() throws Exception {

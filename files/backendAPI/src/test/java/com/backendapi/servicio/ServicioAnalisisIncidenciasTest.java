@@ -88,8 +88,9 @@ class ServicioAnalisisIncidenciasTest {
                     .filter(i -> i.getInicio().isBefore(hasta) && (i.getFin() == null || i.getFin().isAfter(desde)))
                     .toList();
         });
-        when(repositorio.findFirstByOrderByInicioAsc()).thenAnswer(inv ->
-                guardadas.stream().min(Comparator.comparing(Incidencia::getInicio)));
+        when(repositorio.findFirstByOrigenNotOrderByInicioAsc(any())).thenAnswer(inv ->
+                guardadas.stream().filter(i -> i.getOrigen() != inv.getArgument(0))
+                        .min(Comparator.comparing(Incidencia::getInicio)));
         when(repositorio.findAllById(anyIterable())).thenAnswer(inv -> {
             Iterable<Long> ids = inv.getArgument(0);
             List<Long> lista = StreamSupport.stream(ids.spliterator(), false).toList();
@@ -250,7 +251,7 @@ class ServicioAnalisisIncidenciasTest {
     @Test
     void referencia_esLaSemanaAnteriorYSeCalculaLaDiferencia() {
         guardar("C3", OrigenIncidencia.AVISO_OFICIAL, DESDE, DESDE.plusMinutes(60));                    // 60 min
-        guardar("C3", OrigenIncidencia.AVISO_OFICIAL, DESDE.minusDays(7), DESDE.minusDays(7).plusMinutes(12)); // 12 min
+        guardar("C3", OrigenIncidencia.DETECCION_PROPIA, DESDE.minusDays(7), DESDE.minusDays(7).plusMinutes(12)); // 12 min
 
         InformeImpactoIncidencias informe = analizarPeriodo();
         ImpactoLinea c3 = impacto(informe, "C3");
@@ -294,6 +295,18 @@ class ServicioAnalisisIncidenciasTest {
         assertNull(c3.diferencia());
         assertNotNull(c3.motivoSinComparacion());
         assertTrue(informe.limitaciones().stream().anyMatch(t -> t.contains("No se compara con la referencia")));
+    }
+
+    /** Un aviso de Renfe que empezó hace meses no demuestra que haya datos del periodo anterior: no se compara. */
+    @Test
+    void avisoOficialAntiguo_noCuentaComoHistorico() {
+        guardar("C3", OrigenIncidencia.AVISO_OFICIAL, DESDE.minusMonths(2), null);
+        guardar("C3", OrigenIncidencia.DETECCION_PROPIA, DESDE.plusMinutes(5), DESDE.plusMinutes(30));
+
+        InformeImpactoIncidencias informe = analizarPeriodo();
+
+        assertEquals(DESDE.plusMinutes(5), informe.cobertura().primerRegistroIncidencias());
+        assertFalse(impacto(informe, "C3").comparacionDisponible());
     }
 
     /** Un periodo que llega al futuro solo se mide hasta ahora, y la referencia dura lo mismo. */
@@ -351,7 +364,7 @@ class ServicioAnalisisIncidenciasTest {
     /** La cobertura dice desde cuándo hay histórico, cuántas incidencias se usaron y si los horarios cubren el periodo. */
     @Test
     void cobertura_describeLosDatosUsados() {
-        guardar("C3", OrigenIncidencia.AVISO_OFICIAL, DESDE.minusDays(20), DESDE.minusDays(20).plusMinutes(5));
+        guardar("C3", OrigenIncidencia.DETECCION_PROPIA, DESDE.minusDays(20), DESDE.minusDays(20).plusMinutes(5));
         guardar("C3", OrigenIncidencia.AVISO_OFICIAL, DESDE, DESDE.plusMinutes(30));
 
         var cobertura = analizarPeriodo().cobertura();

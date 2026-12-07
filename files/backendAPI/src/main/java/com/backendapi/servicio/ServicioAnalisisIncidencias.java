@@ -144,7 +144,10 @@ public class ServicioAnalisisIncidencias {
         List<Incidencia> referenciaLineas = filtrarPorLineas(deReferencia, lineas);
 
         // 4. Cobertura de los datos.
-        LocalDateTime primerRegistro = repositorio.findFirstByOrderByInicioAsc().map(Incidencia::getInicio).orElse(null);
+        // Los avisos de Renfe no sirven para saber desde cuándo hay datos: su inicio puede ser de meses antes
+        // de que la aplicación empezara a funcionar, y se compararía con un periodo en el que no se registró nada.
+        LocalDateTime primerRegistro = repositorio.findFirstByOrigenNotOrderByInicioAsc(OrigenIncidencia.AVISO_OFICIAL)
+                .map(Incidencia::getInicio).orElse(null);
         boolean periodoCubierto = primerRegistro != null && !primerRegistro.isAfter(desde);
         boolean referenciaCubierta = primerRegistro != null && !primerRegistro.isAfter(refDesde);
         LocalDate validoDesde = red.getInicioValidez();
@@ -380,7 +383,8 @@ public class ServicioAnalisisIncidencias {
 
     /** Explica por qué no se compara con la referencia. */
     private static String motivoSinReferencia(LocalDateTime primerRegistro, LocalDateTime refDesde) {
-        if (primerRegistro == null) return "No hay incidencias guardadas, así que no hay histórico con el que comparar.";
+        if (primerRegistro == null) return "La aplicación todavía no ha detectado retrasos ni ha recibido declaraciones de viajeros, "
+                + "así que no hay histórico con el que comparar.";
         return "El histórico de incidencias empieza el " + primerRegistro.format(FORMATO_FECHA)
                 + ", después del inicio del periodo de referencia (" + refDesde.format(FORMATO_FECHA) + ").";
     }

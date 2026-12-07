@@ -371,6 +371,32 @@ class ServicioIncidenciasTest {
         assertEquals("Puerta del vagón bloqueada", captor.getValue().getEspecificacion());
     }
 
+    /** US-038: lo que escribe cada viajero se lee en la descripción, sin repetir textos iguales. */
+    @Test
+    void declarar_tipoOtro_laDescripcionMuestraLoQueEscribenLosViajeros() {
+        guardarDevuelveLaMismaIncidencia();
+
+        Incidencia grupo = servicio.declararIncidencia(usuario(1, RolUsuario.VIAJERO), "C4",
+                TipoIncidenciaUsuario.OTRO, "Puerta bloqueada", null, AHORA);
+        assertEquals("Otra incidencia: Puerta bloqueada", grupo.getDescripcion());
+
+        when(repositorio.findByLineaAndTipoAndOrigenAndFinIsNull("C4", "OTRO", OrigenIncidencia.DECLARADA_POR_USUARIO))
+                .thenReturn(Optional.of(grupo));
+        servicio.declararIncidencia(usuario(2, RolUsuario.VIAJERO), "C4",
+                TipoIncidenciaUsuario.OTRO, "puerta bloqueada", null, AHORA);
+        servicio.declararIncidencia(usuario(3, RolUsuario.VIAJERO), "C4",
+                TipoIncidenciaUsuario.OTRO, "Humo en el andén", null, AHORA);
+        assertEquals("Otra incidencia: Puerta bloqueada · Humo en el andén", grupo.getDescripcion());
+    }
+
+    /** US-038: un texto que no cabe en la columna no se añade, para que no falle el guardado. */
+    @Test
+    void detalleDeViajero_noPasaDeLaLongitudMaxima() {
+        Incidencia i = new Incidencia("C4", "OTRO", "Otra incidencia", OrigenIncidencia.DECLARADA_POR_USUARIO, null, AHORA);
+        i.anadirDetalleDeViajero("x".repeat(20), 30);
+        assertEquals("Otra incidencia", i.getDescripcion());
+    }
+
     /** Tipo OTRO sin especificar qué ocurre: 400 y no se guarda nada. */
     @Test
     void declarar_tipoOtroSinEspecificacion_error400() {

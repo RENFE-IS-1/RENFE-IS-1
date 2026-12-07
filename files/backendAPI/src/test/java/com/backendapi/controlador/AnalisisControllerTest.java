@@ -60,7 +60,7 @@ class AnalisisControllerTest {
         repositorio.deleteAll();
         Incidencia actual = new Incidencia("C3", "AVISO_OFICIAL", "Avería", OrigenIncidencia.AVISO_OFICIAL, "A1", DESDE);
         actual.finalizar(DESDE.plusMinutes(30));
-        Incidencia anterior = new Incidencia("C3", "AVISO_OFICIAL", "Avería", OrigenIncidencia.AVISO_OFICIAL, "A0",
+        Incidencia anterior = new Incidencia("C3", "RETRASO", "Avería", OrigenIncidencia.DETECCION_PROPIA, "A0",
                 DESDE.minusDays(7));
         anterior.finalizar(DESDE.minusDays(7).plusMinutes(6));
         repositorio.save(anterior);

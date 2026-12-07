@@ -301,7 +301,7 @@ class ServicioAccesibilidadZonasTest {
         assertTrue(informe.indicadores().containsKey("tiempoAccesoMinutos"));
         assertFalse(informe.supuestos().isEmpty());
         assertEquals(ServicioAccesibilidadZonas.TIEMPO_ACCESO_MAX_MINUTOS, informe.umbrales().tiempoAccesoMaxMinutos());
-        assertTrue(informe.limitaciones().get(0).contains("no una clasificación universal"));
+        assertTrue(informe.limitaciones().get(0).contains("no una clasificación oficial"));
     }
 
     /**

@@ -119,6 +119,19 @@ public class Incidencia {
         this.ultimaActualizacion = momento;
     }
 
+    /**
+     * Añade a la descripción lo que ha escrito un viajero en «¿Qué ocurre?», para que los demás lo
+     * lean (US-038). No repite un texto que ya está ni pasa de la longitud máxima indicada.
+     */
+    public void anadirDetalleDeViajero(String texto, int longitudMaxima) {
+        if (texto == null || texto.isBlank()) return;
+        String actual = descripcion == null ? "" : descripcion;
+        if (actual.toLowerCase().contains(texto.trim().toLowerCase())) return;
+        String separador = actual.isEmpty() ? "" : getNumeroDeclarantes() <= 1 ? ": " : " · ";
+        String nueva = actual + separador + texto.trim();
+        if (nueva.length() <= longitudMaxima) this.descripcion = nueva;
+    }
+
     /** Número de viajeros que la han declarado (0 si no es una incidencia declarada); lo necesitamos para mostrarlo y calcular la confianza. */
     public int getNumeroDeclarantes() {
         return numeroDeclarantes == null ? 0 : numeroDeclarantes;

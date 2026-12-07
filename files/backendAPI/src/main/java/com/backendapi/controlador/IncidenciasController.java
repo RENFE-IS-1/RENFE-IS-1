@@ -57,11 +57,16 @@ public class IncidenciasController {
      * Es pública, sin iniciar sesión: son incidencias del servicio, como los avisos de Renfe.
      *
      * - Sin parámetros: todas las activas.
+     * - Con ?recientes=true: las activas y las finalizadas en las últimas 24 horas de todas las líneas.
      * - Con ?linea=C3: las activas de la C3 y las finalizadas en las últimas 24 horas.
      * Una línea que no existe da 400.
      */
     @GetMapping
-    public List<Incidencia> listar(@RequestParam(value = "linea", required = false) String linea) {
+    public List<Incidencia> listar(@RequestParam(value = "linea", required = false) String linea,
+                                   @RequestParam(value = "recientes", defaultValue = "false") boolean recientes) {
+        if (recientes && (linea == null || linea.isBlank())) {
+            return servicioIncidencias.listarActivasYRecientes(LocalDateTime.now(MADRID));
+        }
         return servicioIncidencias.listarIncidencias(linea, LocalDateTime.now(MADRID));
     }
 

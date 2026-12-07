@@ -172,6 +172,32 @@ class ServicioBuscadorRutasTest {
         assertEquals(LocalDateTime.of(2026, 10, 26, 8, 40), rutas.get(0).getFechaHoraLlegada());
     }
 
+    /** Una línea que solo circula de madrugada no debe ocultar el tren cercano a la hora pedida (US-011). */
+    @Test
+    void llegarAntesDeNoOfreceSoloElTrenDeMadrugada() {
+        RedTransporte red = new RedTransporte();
+        red.addEstacion(new Estacion("A", "Origen", 40, -3));
+        red.addEstacion(new Estacion("B", "Destino", 40, -3));
+        red.addLinea(new Linea("1001", "C1", "Prueba", "000000"));
+        red.addLinea(new Linea("1002", "C2", "Madrugada", "000000"));
+        red.addViaje(new Viaje("T1", "1001", "SVC"));
+        red.addViaje(new Viaje("T2", "1002", "SVC"));
+        LocalDate dia = LocalDate.of(2026, 10, 26);
+        boolean[] dias = new boolean[7];
+        dias[dia.getDayOfWeek().getValue() - 1] = true;
+        red.addServicioCalendario(new ServicioCalendario("SVC", dias, dia, dia));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600, 8 * 3600, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T1", 8 * 3600 + 30 * 60, 8 * 3600 + 30 * 60, "B", 2));
+        red.addParadaHorario(new ParadaHorario("T2", 20 * 60, 20 * 60, "A", 1));
+        red.addParadaHorario(new ParadaHorario("T2", 40 * 60, 40 * 60, "B", 2));
+
+        var rutas = new ServicioBuscadorRutas(red).buscarRutasLlegadaAntes(red.getEstacion("A"), red.getEstacion("B"),
+                LocalDateTime.of(2026, 10, 26, 9, 0));
+
+        assertEquals(1, rutas.size());
+        assertEquals(LocalDateTime.of(2026, 10, 26, 8, 0), rutas.get(0).getFechaHoraSalida());
+    }
+
     @Test
     void primeraSalidaDisponibleEncuentraElPrimerServicioPosteriorAlHorizonteDeBusqueda() {
         RedTransporte red = new RedTransporte();
@@ -427,6 +453,8 @@ class ServicioBuscadorRutasTest {
     void explicaElMotivoCuandoNoHayRuta() {
         RedTransporte red = crearRedDirecta();
         red.addEstacion(new Estacion("AISLADA", "Sin trenes", 41.0, -4.0));
+        // Otro servicio alarga los horarios hasta noviembre: el martes 27 está cubierto, pero la línea no circula
+        red.addExcepcionCalendario("OTRO", LocalDate.of(2026, 11, 30), 1);
         ServicioBuscadorRutas buscador = new ServicioBuscadorRutas(red);
         Estacion a = red.getEstacion("A");
         Estacion b = red.getEstacion("B");
@@ -441,6 +469,16 @@ class ServicioBuscadorRutasTest {
                 buscador.motivoSinRuta(a, b, LocalDateTime.of(2026, 10, 27, 7, 0)));
         assertEquals(MotivoSinRuta.SIN_TRENES_A_ESA_HORA,
                 buscador.motivoSinRuta(a, b, LocalDateTime.of(2026, 10, 26, 23, 0)));
+    }
+
+    /** US-011: el día siguiente al último de los horarios ya no está cubierto, aunque la víspera haya trenes. */
+    @Test
+    void elDiaSiguienteAlUltimoDeLosHorariosNoEstaCubierto() {
+        RedTransporte red = crearRedDirecta();
+        ServicioBuscadorRutas buscador = new ServicioBuscadorRutas(red);
+
+        assertEquals(MotivoSinRuta.HORARIOS_NO_VIGENTES, buscador.motivoSinRuta(red.getEstacion("A"),
+                red.getEstacion("B"), red.getFinValidez().plusDays(1).atTime(8, 0)));
     }
 
     private RedTransporte crearRedDirecta() {

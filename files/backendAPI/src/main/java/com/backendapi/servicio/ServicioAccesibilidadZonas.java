@@ -406,7 +406,7 @@ public class ServicioAccesibilidadZonas {
     /** Limitaciones (criterios 6 y 7). */
     private List<String> limitaciones(LocalDate pedida, LocalDate usada) {
         List<String> textos = new ArrayList<>();
-        textos.add("Es un análisis basado en los criterios y umbrales indicados, no una clasificación universal "
+        textos.add("Es un análisis basado en los criterios y umbrales indicados, no una clasificación oficial "
                 + "de las zonas: con otros umbrales o indicadores el resultado puede cambiar.");
         textos.add("Solo se considera Cercanías Madrid; no se tienen en cuenta Metro, autobuses ni otros transportes, "
                 + "así que una zona puede estar bien comunicada por otros medios.");

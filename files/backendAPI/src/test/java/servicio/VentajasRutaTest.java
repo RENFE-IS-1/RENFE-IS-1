@@ -76,6 +76,33 @@ class VentajasRutaTest {
         assertTrue(conPrecio.getVentajas().contains("Más barata"));
     }
 
+    /** US-011, criterio 3: al salir a partir de una hora va primero la que llega antes, aunque dure más. */
+    @Test
+    void porLlegadaVaPrimeroLaQueLlegaAntes() {
+        Ruta largaQueLlegaAntes = ruta(1.70, tren(A, C, C1, 0, 40));
+        Ruta cortaQueLlegaDespues = ruta(1.70, tren(A, C, C2, 30, 50));
+        assertEquals(List.of(largaQueLlegaAntes, cortaQueLlegaDespues), comparador.ordenarRutas(
+                List.of(cortaQueLlegaDespues, largaQueLlegaAntes), ComparadoresRuta.POR_LLEGADA));
+    }
+
+    /** US-011, criterio 4: al llegar antes de una hora va primero la que sale más tarde, aunque dure más. */
+    @Test
+    void porSalidaMasTardiaVaPrimeroLaQueSaleDespues() {
+        Ruta cortaTemprana = ruta(1.70, tren(A, C, C1, 0, 20));
+        Ruta largaTardia = ruta(1.70, tren(A, C, C2, 10, 50));
+        assertEquals(List.of(largaTardia, cortaTemprana), comparador.ordenarRutas(
+                List.of(cortaTemprana, largaTardia), ComparadoresRuta.POR_SALIDA_MAS_TARDIA));
+    }
+
+    /** US-002: con el mismo precio o los mismos cambios va primero la que llega antes. */
+    @Test
+    void enCasoDeEmpateVaPrimeroLaQueLlegaAntes() {
+        Ruta tarde = ruta(1.70, tren(A, C, C1, 20, 40));
+        Ruta pronto = ruta(1.70, tren(A, C, C2, 0, 30));
+        assertEquals(List.of(pronto, tarde), comparador.ordenarRutas(List.of(tarde, pronto), ComparadoresRuta.POR_PRECIO));
+        assertEquals(List.of(pronto, tarde), comparador.ordenarRutas(List.of(tarde, pronto), ComparadoresRuta.POR_TRANSBORDOS));
+    }
+
     private static Tramo tren(Estacion de, Estacion a, Linea linea, int salidaMin, int llegadaMin) {
         return new Tramo(de, a, linea, T0.plusMinutes(salidaMin), T0.plusMinutes(llegadaMin), 0);
     }

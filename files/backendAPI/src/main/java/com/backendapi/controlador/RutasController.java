@@ -369,7 +369,9 @@ public class RutasController {
         Comparator<Ruta> comp = switch (criterio.toLowerCase()) {
             case "precio" -> ComparadoresRuta.POR_PRECIO;
             case "transbordos" -> ComparadoresRuta.POR_TRANSBORDOS;
-            default -> ComparadoresRuta.POR_TIEMPO;
+            // US-011, criterios 3 y 4: el orden por tiempo depende de si se pide hora de salida o de llegada
+            default -> "llegada".equalsIgnoreCase(modo)
+                    ? ComparadoresRuta.POR_SALIDA_MAS_TARDIA : ComparadoresRuta.POR_LLEGADA;
         };
 
         comparadorRutas.marcarVentajas(encontradas);

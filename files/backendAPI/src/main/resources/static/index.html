@@ -269,17 +269,18 @@
                         </h2>
                     </div>
 
-                    <form id="routeForm" onsubmit="event.preventDefault(); buscarRutas();" class="space-y-4">
+                    <form id="routeForm" novalidate onsubmit="event.preventDefault(); buscarRutas();" class="space-y-4">
                         <div>
                             <label for="origen" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Estación de Origen</label>
                             <div class="relative">
                                 <i class="fa-solid fa-circle-dot text-emerald-600 text-xs absolute left-3.5 top-3.5"></i>
                                 <input type="text" id="origen" placeholder="Ej: Atocha" required autocomplete="off" role="combobox"
-                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="origenSugerencias"
+                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="origenSugerencias" aria-describedby="errorOrigenRuta"
                                     class="w-full pl-9 pr-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
                                 <div id="origenSugerencias" role="listbox" aria-label="Sugerencias de estación de origen"
                                     class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
                             </div>
+                            <p id="errorOrigenRuta" class="hidden mt-1 text-[11px] text-red-600" role="alert"></p>
                         </div>
 
                         <div class="flex justify-center -my-2 relative z-10">
@@ -294,11 +295,12 @@
                             <div class="relative">
                                 <i class="fa-solid fa-location-dot text-[#E2001A] text-xs absolute left-3.5 top-3.5"></i>
                                 <input type="text" id="destino" placeholder="Ej: Alcalá de Henares" required autocomplete="off" role="combobox"
-                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="destinoSugerencias"
+                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="destinoSugerencias" aria-describedby="errorDestinoRuta"
                                     class="w-full pl-9 pr-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A] transition">
                                 <div id="destinoSugerencias" role="listbox" aria-label="Sugerencias de estación de destino"
                                     class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
                             </div>
+                            <p id="errorDestinoRuta" class="hidden mt-1 text-[11px] text-red-600" role="alert"></p>
                         </div>
 
                         <div class="grid grid-cols-2 gap-3">
@@ -624,7 +626,7 @@
                     </h2>
                     <p class="text-xs text-slate-500">Herramientas para analistas: impacto de las incidencias y zonas mal comunicadas.</p>
                 </div>
-                <div class="flex w-full md:w-auto bg-slate-100 p-1 rounded-xl text-xs font-bold" role="group" aria-label="Tipo de análisis">
+                <div class="flex flex-wrap w-full md:w-auto bg-slate-100 p-1 rounded-xl text-xs font-bold" role="group" aria-label="Tipo de análisis">
                     <button type="button" id="subtab-impacto" aria-pressed="true" onclick="cambiarSubpestanaAnalisis('impacto')"
                         class="subtab-analisis flex-1 md:flex-none px-3.5 py-2 rounded-lg bg-white text-[#E2001A] shadow-xs">
                         <i class="fa-solid fa-triangle-exclamation mr-1"></i>Impacto de incidencias
@@ -682,12 +684,12 @@
                 <section class="lg:col-span-4 card-surface rounded-2xl p-6 space-y-5">
                     <div>
                         <h3 class="text-sm font-bold text-slate-800 mb-1">Zonas a comparar</h3>
-                        <p class="text-xs text-slate-500 mb-3">Cada zona es un círculo alrededor de una estación.</p>
+                        <p class="text-xs text-slate-500 mb-3">Cada zona es un círculo alrededor de una estación o de cualquier punto. Para un punto, escribe su latitud y su longitud (p. ej. 40.4530, -3.6883).</p>
                         <datalist id="listaEstacionesAnalisis"></datalist>
                         <div class="flex gap-2">
                             <div class="flex-1 min-w-0">
-                                <label for="zonaEstacion" class="sr-only">Estación central de la zona</label>
-                                <input type="text" id="zonaEstacion" list="listaEstacionesAnalisis" placeholder="Estación (p. ej. Getafe Centro)"
+                                <label for="zonaEstacion" class="sr-only">Centro de la zona: estación o coordenadas</label>
+                                <input type="text" id="zonaEstacion" list="listaEstacionesAnalisis" placeholder="Estación o coordenadas"
                                     class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30">
                             </div>
                             <div class="w-20">
@@ -1078,15 +1080,35 @@
             campo.setAttribute('aria-invalid', String(Boolean(mensaje)));
         }
 
-        function validarFechaHoraRuta() {
-            const fecha = document.getElementById('fechaRuta');
-            const hora = document.getElementById('horaRuta');
-            establecerErrorRuta('fechaRuta', 'errorFechaRuta', fecha.value ? '' : 'Indica la fecha del viaje.');
-            establecerErrorRuta('horaRuta', 'errorHoraRuta', hora.value ? '' : 'Indica la hora del viaje.');
-            if (!fecha.value) fecha.focus();
-            else if (!hora.value) hora.focus();
-            return Boolean(fecha.value && hora.value && fecha.validity.valid && hora.validity.valid);
+        // US-021, criterio 4: campos obligatorios de la búsqueda, con su aviso y el texto que se enseña debajo.
+        const CAMPOS_OBLIGATORIOS_RUTA = [
+            { campo: 'origen', error: 'errorOrigenRuta', mensaje: 'Indica la estación de origen.' },
+            { campo: 'destino', error: 'errorDestinoRuta', mensaje: 'Indica la estación de destino.' },
+            { campo: 'fechaRuta', error: 'errorFechaRuta', mensaje: 'Indica la fecha del viaje.' },
+            { campo: 'horaRuta', error: 'errorHoraRuta', mensaje: 'Indica la hora del viaje.' }
+        ];
+
+        /** Enseña un aviso debajo de cada campo vacío, lleva el foco al primero y dice si se puede buscar. */
+        function validarFormularioRuta() {
+            let primeroVacio = null;
+            CAMPOS_OBLIGATORIOS_RUTA.forEach(({ campo, error, mensaje }) => {
+                const input = document.getElementById(campo);
+                const vacio = !input.value.trim();
+                establecerErrorRuta(campo, error, vacio ? mensaje : '');
+                if (vacio && !primeroVacio) primeroVacio = input;
+            });
+            primeroVacio?.focus();
+            return !primeroVacio;
         }
+
+        /** Quita el aviso de los campos que ya se han rellenado (al escribir, elegir una sugerencia o intercambiar). */
+        function quitarErroresRutaResueltos() {
+            CAMPOS_OBLIGATORIOS_RUTA.forEach(({ campo, error }) => {
+                if (document.getElementById(campo).value.trim()) establecerErrorRuta(campo, error, '');
+            });
+        }
+        ['input', 'click', 'focusout'].forEach(tipo =>
+            document.getElementById('routeForm').addEventListener(tipo, quitarErroresRutaResueltos));
 
         function formatoFechaRuta(fecha) {
             const [anio, mes, dia] = fecha.split('-');
@@ -1128,6 +1150,21 @@
             titulo: { configurado: false, avisosActivos: true }
         };
         let focoAnteriorModalUsuario = null;
+
+        /**
+         * Texto de un error para el usuario. Si ha fallado la conexión, el navegador da un mensaje
+         * técnico en inglés («Failed to fetch»); aquí se cambia por uno que se entiende (US-032).
+         */
+        function textoError(error, porDefecto = 'Ha ocurrido un error inesperado.') {
+            if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return 'No se ha podido conectar con el servidor. Comprueba tu conexión.';
+            return error?.message || porDefecto;
+        }
+
+        /** Saca el mensaje que manda el servidor en una respuesta de error, o el indicado si no trae ninguno. */
+        async function leerMensajeServidor(res, porDefecto) {
+            const cuerpo = await res.json().catch(() => ({}));
+            return cuerpo.message || porDefecto;
+        }
 
         function headersAuth() {
             return {
@@ -1285,7 +1322,7 @@
                 abrirModalUsuario(false);
                 if (listaEstacionesCache.length > 0) renderDirectorioEstaciones(listaEstacionesCache);
             } catch (e) {
-                errBox.textContent = e.message;
+                errBox.textContent = textoError(e);
                 errBox.classList.remove('hidden');
             }
         }
@@ -1314,7 +1351,7 @@
                 document.getElementById('loginEmail').value = email;
                 cambiarModoAuth('login');
             } catch (e) {
-                errBox.textContent = e.message;
+                errBox.textContent = textoError(e);
                 errBox.classList.remove('hidden');
             }
         }
@@ -1377,7 +1414,7 @@
                             <p class="text-[11px] text-slate-500">${escaparHtml(r.origen)} ➔ ${escaparHtml(r.destino)} · ${escaparHtml(r.criterio)}</p>
                         </button>
                         <div class="flex items-center gap-1">
-                            <button type="button" onclick="renombrarRutaGuardada(${r.id}, '${escaparHtml(r.nombre)}')"
+                            <button type="button" onclick="renombrarRutaGuardada(${r.id})"
                                 class="text-slate-500 hover:text-slate-800 px-1.5" title="Renombrar"><i class="fa-solid fa-pen"></i></button>
                             <button type="button" onclick="eliminarRutaGuardada(${r.id})"
                                 class="text-red-500 hover:text-red-700 px-1.5" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>
@@ -1452,7 +1489,7 @@
                 msg.className = 'text-emerald-700 font-semibold';
                 if (ultimaBusquedaRutas.origen && ultimaBusquedaRutas.destino) buscarRutas();
             } catch (e) {
-                msg.textContent = e.message;
+                msg.textContent = textoError(e);
                 msg.className = 'text-red-700 font-semibold';
             }
         }
@@ -1675,6 +1712,34 @@
             }
         }
 
+        /** Comprueba el nombre de una ruta guardada (1 a 100 caracteres, US-015) y avisa si es demasiado largo. */
+        function nombreRutaValido(nombre) {
+            if (!nombre || !nombre.trim()) return false;
+            if (nombre.trim().length <= 100) return true;
+            alert('El nombre de la ruta no puede tener más de 100 caracteres.');
+            return false;
+        }
+
+        /**
+         * Envía un cambio de las rutas guardadas y recarga los datos del usuario. Si falla, enseña el
+         * motivo en vez de no hacer nada. Devuelve true si se ha guardado.
+         */
+        async function enviarCambioRutaGuardada(url, metodo, cuerpo) {
+            try {
+                const res = await fetch(url, {
+                    method: metodo,
+                    headers: headersAuth(),
+                    body: cuerpo ? JSON.stringify(cuerpo) : undefined
+                });
+                if (!res.ok) throw new Error(await leerMensajeServidor(res, 'No se ha podido guardar el cambio.'));
+                await cargarDatosUsuarioLogueado();
+                return true;
+            } catch (e) {
+                alert(textoError(e));
+                return false;
+            }
+        }
+
         async function solicitarGuardarRutaActual() {
             if (!sesionUsuario.token) {
                 abrirModalUsuario(true);
@@ -1683,15 +1748,9 @@
             const { origen, destino, criterio } = ultimaBusquedaRutas;
             if (!origen || !destino) return;
             const nombre = prompt('Nombre para esta ruta habitual:', `${origen} - ${destino}`);
-            if (!nombre || !nombre.trim()) return;
+            if (!nombreRutaValido(nombre)) return;
 
-            const res = await fetch('/api/usuarios/rutas', {
-                method: 'POST',
-                headers: headersAuth(),
-                body: JSON.stringify({ nombre: nombre.trim(), origen, destino, criterio })
-            });
-            if (res.ok) {
-                await cargarDatosUsuarioLogueado();
+            if (await enviarCambioRutaGuardada('/api/usuarios/rutas', 'POST', { nombre: nombre.trim(), origen, destino, criterio })) {
                 alert('Ruta guardada en tu perfil.');
             }
         }
@@ -1707,27 +1766,18 @@
             buscarRutas();
         }
 
-        async function renombrarRutaGuardada(id, nombreActual) {
-            const nuevo = prompt('Nuevo nombre para la ruta:', nombreActual);
-            if (!nuevo || !nuevo.trim()) return;
-            const res = await fetch(`/api/usuarios/rutas/${id}`, {
-                method: 'PUT',
-                headers: headersAuth(),
-                body: JSON.stringify({ nombre: nuevo.trim() })
-            });
-            if (res.ok) {
-                await cargarDatosUsuarioLogueado();
+        // El nombre actual se busca por id: metido en el onclick, un apóstrofo («Casa d'Ana») rompía el botón.
+        async function renombrarRutaGuardada(id) {
+            const ruta = sesionUsuario.rutas.find(r => r.id === id);
+            const nuevo = prompt('Nuevo nombre para la ruta:', ruta ? ruta.nombre : '');
+            if (!nombreRutaValido(nuevo)) return;
+            if (await enviarCambioRutaGuardada(`/api/usuarios/rutas/${id}`, 'PUT', { nombre: nuevo.trim() })) {
                 renderizarPanelPerfil();
             }
         }
 
         async function eliminarRutaGuardada(id) {
-            const res = await fetch(`/api/usuarios/rutas/${id}`, {
-                method: 'DELETE',
-                headers: headersAuth()
-            });
-            if (res.ok) {
-                await cargarDatosUsuarioLogueado();
+            if (await enviarCambioRutaGuardada(`/api/usuarios/rutas/${id}`, 'DELETE')) {
                 renderizarPanelPerfil();
             }
         }
@@ -1942,8 +1992,7 @@
             const container = document.getElementById('resultsRutas');
             const header = document.getElementById('resultsHeaderRutas');
 
-            if (!origen || !destino) return;
-            if (!validarFechaHoraRuta()) return;
+            if (!validarFormularioRuta()) return;
 
             rutaEnCurso = true;
             const botonBuscar = document.getElementById('btnBuscarRutas');
@@ -1998,7 +2047,7 @@
                         return;
                     }
 
-                    throw new Error("No se pudo calcular la ruta. Comprueba los datos introducidos.");
+                    throw new Error(await leerMensajeServidor(res, 'No se pudo calcular la ruta. Comprueba los datos introducidos.'));
                 }
 
                 const rutas = await res.json();
@@ -2106,7 +2155,7 @@
                         <div id="avisos-ruta-${idx}"></div>
                         <div class="border-t border-slate-100 pt-3 space-y-2">
                                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido <span class="normal-case font-medium tracking-normal">· pulsa un tramo para ver sus paradas</span></p>
-                                ${renderTramosDetalle(r.tramos)}
+                                ${renderTramosDetalle(r.tramos, r.ultimaActualizacionTiempoReal)}
                             </div>
                         </div>
                     `;
@@ -2116,7 +2165,7 @@
                 header.classList.add('hidden');
                 container.innerHTML = `
                     <div class="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl text-center text-sm space-y-3" role="alert">
-                        <p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-2"></i>${escaparHtml(err.message || 'Error al buscar rutas.')}</p>
+                        <p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-2"></i>${escaparHtml(textoError(err, 'Error al buscar rutas.'))}</p>
                         <button type="button" onclick="buscarRutas()" class="text-xs bg-white hover:bg-red-100 border border-red-200 text-red-700 px-3.5 py-1.5 rounded-lg font-bold transition">
                             <i class="fa-solid fa-rotate-right mr-1"></i>Reintentar
                         </button>
@@ -2165,11 +2214,15 @@
         // US-022: desglose de una alternativa. Cada tramo es un <details>: cerrado se ve el resumen
         // (línea, sentido, horas y si es tiempo real) y al pulsarlo se abren sus paradas, sin perder
         // de vista el resto de la ruta. Entre dos tramos se indica el cambio y la espera.
-        function renderTramosDetalle(tramos) {
+        // horaTiempoReal es la hora del último dato en tiempo real, que se enseña en cada tramo (criterio 5).
+        function renderTramosDetalle(tramos, horaTiempoReal) {
             if (!tramos || tramos.length === 0) return '';
             return tramos.map((t, i) => {
                 const cambio = i > 0 ? htmlCambioEntreTramos(tramos[i - 1], t) : '';
-                return cambio + (t.tramoAPie ? htmlTramoAPie(t) : htmlTramoTren(t));
+                // Las horas de un tramo a pie dependen del tren anterior (o del siguiente si se empieza andando)
+                const tren = t.tramoAPie ? (tramos[i - 1] || tramos[i + 1] || t) : t;
+                const etiqueta = etiquetaTiempoReal(tren.tiempoReal, horaTiempoReal);
+                return cambio + (t.tramoAPie ? htmlTramoAPie(t, etiqueta) : htmlTramoTren(t, etiqueta));
             }).join('');
         }
 
@@ -2186,10 +2239,11 @@
             return isNaN(ms) ? null : Math.round(ms / 60000);
         }
 
-        // US-022: etiqueta que dice si las horas de un tramo son del tiempo real o del horario previsto.
-        function etiquetaTiempoReal(tiempoReal) {
+        // US-022: etiqueta que dice si las horas son del tiempo real (con la hora del último dato) o del horario previsto.
+        function etiquetaTiempoReal(tiempoReal, hora) {
+            const textoHora = hora ? ` · datos de las ${horaCortaDetalle(hora)}` : '';
             return tiempoReal
-                ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>Tiempo real</span>'
+                ? '<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i>Tiempo real' + textoHora + '</span>'
                 : '<span class="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600"><i class="fa-regular fa-clock" aria-hidden="true"></i>Horario previsto</span>';
         }
 
@@ -2232,7 +2286,7 @@
 
         // US-022: tramo en tren: línea, origen ➔ destino, dirección del tren, horas, tiempo real y
         // (al desplegarlo) las paradas.
-        function htmlTramoTren(t) {
+        function htmlTramoTren(t, etiqueta) {
             const linea = t.linea?.shortName || 'Tren';
             const orig = t.origen?.nombre || 'Origen';
             const dest = t.destino?.nombre || 'Destino';
@@ -2255,7 +2309,7 @@
                             </span>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-slate-500 font-semibold tabular-nums">
-                            ${etiquetaTiempoReal(t.tiempoReal)}
+                            ${etiqueta}
                             <span>${horaDeTramo(t.fechaHoraSalida, t.horaSalida)} - ${horaDeTramo(t.fechaHoraLlegada, t.horaLlegada)} (${t.duracionMinutos || 0} min)</span>
                             <span class="text-[11px] text-slate-400">${textoParadas}</span>
                             <i class="fa-solid fa-chevron-down text-[10px] chevron-tramo" aria-hidden="true"></i>
@@ -2266,7 +2320,7 @@
         }
 
         // US-022: tramo a pie, con otro icono y borde discontinuo para que no se confunda con un tren.
-        function htmlTramoAPie(t) {
+        function htmlTramoAPie(t, etiqueta) {
             const orig = t.origen?.nombre || 'Origen';
             const dest = t.destino?.nombre || 'Destino';
             const paradas = [
@@ -2281,7 +2335,8 @@
                             <span class="font-bold text-slate-700 whitespace-nowrap">A pie</span>
                             <span class="text-slate-600 min-w-0">de <strong>${escaparHtml(orig)}</strong> a <strong>${escaparHtml(dest)}</strong></span>
                         </div>
-                        <div class="flex items-center gap-2 text-slate-500 font-semibold tabular-nums">
+                        <div class="flex flex-wrap items-center gap-2 text-slate-500 font-semibold tabular-nums">
+                            ${etiqueta}
                             <span>${horaDeTramo(t.fechaHoraSalida, t.horaSalida)} - ${horaDeTramo(t.fechaHoraLlegada, t.horaLlegada)} (${t.duracionMinutos || 0} min andando)</span>
                             <i class="fa-solid fa-chevron-down text-[10px] chevron-tramo" aria-hidden="true"></i>
                         </div>
@@ -2306,7 +2361,7 @@
             MISMA_ESTACION: ['cambiar-estaciones'],
             SIN_CONEXION: ['cambiar-estaciones'],
             HORARIOS_NO_VIGENTES: ['hoy', 'cambiar-estaciones'],
-            SIN_SERVICIO_ESE_DIA: ['dia-siguiente', 'intercambiar'],
+            SIN_SERVICIO_ESE_DIA: ['mas-tarde', 'dia-siguiente', 'intercambiar'],
             SIN_TRENES_A_ESA_HORA: ['mas-tarde', 'intercambiar']
         };
         const TEXTO_ACCIONES_SIN_RUTA = {
@@ -2465,7 +2520,7 @@
                 if (!res.ok) throw new Error(`El servidor ha respondido con el error ${res.status}.`);
                 estaciones = await res.json();
             } catch (e) {
-                container.innerHTML = htmlErrorTecnicoLlegadas(e.message || 'No hay conexión con el servidor.', 'buscarLlegadas()');
+                container.innerHTML = htmlErrorTecnicoLlegadas(textoError(e), 'buscarLlegadas()');
                 return;
             }
 
@@ -2520,7 +2575,7 @@
                 programarDesbloqueoActualizarDetalle();
             } catch (e) {
                 if (id !== estacionDetalleActual) return;
-                container.innerHTML = htmlErrorTecnicoLlegadas(e.message || 'No hay conexión con el servidor.', reintentar);
+                container.innerHTML = htmlErrorTecnicoLlegadas(textoError(e), reintentar);
             }
         }
 
@@ -2865,7 +2920,7 @@
             } catch (error) {
                 contenedor.innerHTML = `
                     <div class="py-12 text-center text-sm text-red-700" role="alert">
-                        <i class="fa-solid fa-triangle-exclamation mr-2"></i>${error.message}
+                        <i class="fa-solid fa-triangle-exclamation mr-2"></i>${escaparHtml(textoError(error))}
                     </div>`;
                 delete contenedor.dataset.rendered;
             }
@@ -3430,6 +3485,8 @@
         const INTERVALO_TRENES_MS = 30000;
         let temporizadorTrenes = null;
         let endpointTrenesDisponible = true;
+        // Hora de las últimas posiciones recibidas, para decir desde cuándo no se actualizan si se pierde la conexión.
+        let ultimasPosicionesTrenes = null;
 
         async function actualizarTrenesMapa() {
             if (!mapaVista.svg) return;
@@ -3451,10 +3508,13 @@
                     texto.hidden = false;
                     return;
                 }
+                ultimasPosicionesTrenes = datos.actualizado;
                 pintarTrenesMapa(datos.trenes || [], { actualizado: datos.actualizado, obsoleto: datos.obsoleto || !datos.disponible });
             } catch (error) {
                 mapaVista.svg.querySelector('#mapa-capa-trenes')?.classList.add('mapa-trenes-obsoletos');
-                texto.textContent = 'No se ha podido consultar la posición de los trenes. Se reintentará en unos segundos.';
+                const desde = ultimasPosicionesTrenes
+                    ? `Datos sin actualizar desde las ${new Date(ultimasPosicionesTrenes).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}. ` : '';
+                texto.textContent = `${desde}No se ha podido consultar la posición de los trenes. Se reintentará en unos segundos.`;
                 texto.classList.add('obsoleto');
                 texto.hidden = false;
             }
@@ -3531,7 +3591,7 @@
                 else renderDetalleRamales(linea, ramales);
             } catch (err) {
                 if (solicitud !== mapaSolicitudActual) return;
-                svg.innerHTML = `<text x="40" y="80" font-size="16" fill="#b91c1c">${err.message}</text>`;
+                svg.innerHTML = `<text x="40" y="80" font-size="16" fill="#b91c1c">${escaparHtml(textoError(err))}</text>`;
             }
         }
 
@@ -3615,13 +3675,13 @@
                 if (activas === 0) {
                     const estado = estadoDatosIncidencias || await cargarEstadoDatosIncidencias();
                     lista.innerHTML = htmlSinIncidencias('No hay incidencias activas en tus líneas.', estado, ' en tus líneas')
-                        + datos.incidencias.map(tarjetaIncidencia).join('');
+                        + htmlIncidenciasPorEstado(datos.incidencias);
                     return;
                 }
-                lista.innerHTML = datos.incidencias.map(tarjetaIncidencia).join('');
+                lista.innerHTML = htmlIncidenciasPorEstado(datos.incidencias);
             } catch (e) {
                 lista.innerHTML = `<p class="text-sm text-red-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
-                    No se han podido cargar las incidencias de tus líneas${e.message ? ': ' + escaparHtml(e.message) : '.'}</p>`;
+                    No se pudieron consultar las incidencias de tus líneas. ${escaparHtml(textoError(e))}</p>`;
             }
         }
 
@@ -3674,8 +3734,20 @@
             }
         }
 
-        // Carga las incidencias: sin filtro, las activas de todas las líneas; con línea, sus
-        // activas y las finalizadas en las últimas 24 h (US-031, criterios 1, 4 y 5).
+        // Tarjetas de las incidencias activas y, debajo y en su propio apartado, las finalizadas en
+        // las últimas 24 horas (US-031, criterio 4).
+        function htmlIncidenciasPorEstado(incidencias) {
+            const activas = incidencias.filter(i => i.activa);
+            const finalizadas = incidencias.filter(i => !i.activa);
+            return activas.map(tarjetaIncidencia).join('') + (finalizadas.length === 0 ? '' : `
+                <details open class="pt-3">
+                    <summary class="cursor-pointer text-sm font-bold text-slate-600 mb-3">Finalizadas en las últimas 24 horas (${finalizadas.length})</summary>
+                    <div class="space-y-3">${finalizadas.map(tarjetaIncidencia).join('')}</div>
+                </details>`);
+        }
+
+        // Carga las incidencias de todas las líneas o de la elegida: las activas y, aparte, las
+        // finalizadas en las últimas 24 h (US-031, criterios 1, 4 y 5).
         async function cargarIncidencias() {
             const lista = document.getElementById('listaIncidencias');
             const linea = document.getElementById('incidenciasFiltroLinea').value;
@@ -3684,25 +3756,25 @@
             try {
                 const estado = await cargarEstadoDatosIncidencias();
                 cargarIncidenciasMisLineas();
-                const url = linea ? `/api/incidencias?linea=${encodeURIComponent(linea)}` : '/api/incidencias';
+                const url = linea ? `/api/incidencias?linea=${encodeURIComponent(linea)}` : '/api/incidencias?recientes=true';
                 const res = await fetch(url);
                 if (!res.ok) throw new Error(await leerMensajeErrorIncidencias(res));
                 const incidencias = await res.json();
                 const activas = incidencias.filter(i => i.activa).length;
-                document.getElementById('incidenciasResumen').textContent = linea
-                    ? `${linea}: ${activas} activa(s) y ${incidencias.length - activas} finalizada(s) en las últimas 24 h.`
-                    : `${activas} incidencia(s) activa(s) en la red.`;
-                if (incidencias.length === 0) {
+                document.getElementById('incidenciasResumen').textContent =
+                    `${linea || 'Toda la red'}: ${activas} activa(s) y ${incidencias.length - activas} finalizada(s) en las últimas 24 h.`;
+                if (activas === 0) {
                     lista.innerHTML = `<div class="card-surface rounded-2xl p-6">${htmlSinIncidencias(
-                        linea ? `No hay incidencias en la ${linea} en las últimas 24 horas.` : 'No hay incidencias activas en la red en este momento.',
-                        estado, linea ? ` en la ${linea}` : ' en la red')}</div>`;
+                        linea ? `No hay incidencias activas en la ${linea}.` : 'No hay incidencias activas en la red en este momento.',
+                        estado, linea ? ` en la ${linea}` : ' en la red')}</div>`
+                        + htmlIncidenciasPorEstado(incidencias);
                     return;
                 }
-                lista.innerHTML = incidencias.map(tarjetaIncidencia).join('');
+                lista.innerHTML = htmlIncidenciasPorEstado(incidencias);
             } catch (e) {
                 lista.innerHTML = `<div class="card-surface rounded-2xl p-6 text-sm text-red-700 flex flex-wrap items-center gap-3" role="alert">
                     <i class="fa-solid fa-triangle-exclamation"></i>
-                    <span class="flex-1 min-w-0">No se han podido cargar las incidencias${e.message && e.message !== 'Failed to fetch' ? ': ' + escaparHtml(e.message) : '. Comprueba tu conexión.'}</span>
+                    <span class="flex-1 min-w-0">No se pudieron consultar las incidencias. ${escaparHtml(textoError(e))}</span>
                     <button type="button" onclick="cargarIncidencias()" class="text-xs bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg font-bold">
                         <i class="fa-solid fa-rotate mr-1"></i>Reintentar</button>
                 </div>`;
@@ -3744,8 +3816,8 @@
                 return `<p class="text-sm text-slate-600 flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600"></i>${escaparHtml(texto)}</p>`;
             }
             return `<p class="text-sm text-amber-900 flex items-start gap-2"><i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
-                <span>No aparece ninguna incidencia${escaparHtml(donde)}, pero <strong>los datos no están actualizados</strong>:
-                puede haber incidencias que no aparecen.</span></p>`;
+                <span><strong>No se pudieron consultar las incidencias${escaparHtml(donde)}</strong>: los datos no están actualizados
+                y puede haber incidencias que no aparecen.</span></p>`;
         }
 
         // Dibuja la tarjeta de una incidencia: línea, origen, estado, descripción, horas y,
@@ -3830,8 +3902,11 @@
                         <i class="fa-solid fa-triangle-exclamation mr-1"></i>No se ha podido comprobar si hay incidencias en las líneas de esta ruta.</p>`;
                     return;
                 }
-                const lineas = new Set((r.tramos || []).map(t => t.linea?.shortName).filter(Boolean));
-                const afectan = activas.filter(i => lineas.has(i.linea));
+                // US-002, criterio 4: un aviso de la C4 también afecta a una ruta por la C4a o la C4b. Los avisos
+                // que Renfe repite en varias líneas se juntan en una sola fila, como en el detalle de estación.
+                const lineas = [...new Set((r.tramos || []).filter(t => !t.tramoAPie).map(t => t.linea?.shortName).filter(Boolean))];
+                const afectan = agruparIncidenciasPorTexto(activas.filter(i => incidenciaAfectaALineas(i, lineas)));
+                const lineasAfectadas = lineas.filter(l => afectan.some(g => g.lineas.some(linea => incidenciaAfectaALineas({ linea }, [l]))));
                 if (afectan.length === 0) {
                     cont.innerHTML = `<div class="text-xs ${estado.datosActuales ? '' : 'bg-amber-50 border border-amber-200 rounded-xl px-3 py-2'}">
                         ${htmlSinIncidencias('Sin incidencias activas en las líneas de esta ruta.', estado, ' en las líneas de esta ruta')
@@ -3843,14 +3918,14 @@
                         <button type="button" class="w-full text-left font-bold text-amber-900 cursor-pointer" aria-expanded="false"
                             aria-controls="incidencias-ruta-${idx}" onclick="alternarIncidenciasRuta(${idx}, this)">
                             <i class="fa-solid fa-triangle-exclamation mr-1"></i>
-                            ${afectan.length === 1 ? 'Hay 1 incidencia activa' : `Hay ${afectan.length} incidencias activas`} en las líneas de esta ruta
+                            ${afectan.length === 1 ? 'Hay 1 incidencia activa' : `Hay ${afectan.length} incidencias activas`} en las líneas de esta ruta (${lineasAfectadas.map(escaparHtml).join(', ')})
                             <i class="fa-solid fa-chevron-down ml-1 transition-transform" aria-hidden="true"></i>
                         </button>
                         <div id="incidencias-ruta-${idx}" class="hidden space-y-1.5">
-                            ${afectan.map(i => `
+                            ${afectan.map(({ principal: i, lineas: lineasAviso }) => `
                             <button type="button" onclick="abrirDetalleIncidencia(${Number(i.id)}, 'ruta', ${idx}, this)"
                                 class="w-full text-left flex items-center gap-2 bg-white hover:bg-amber-100 border border-amber-100 rounded-lg px-2.5 py-1.5 transition">
-                                <span class="px-1.5 py-0.5 rounded text-white font-bold text-[10px]" style="background:${colorDeLinea(String(i.linea).replace(/[ab]$/, ''))}">${escaparHtml(i.linea)}</span>
+                                ${lineasAviso.map(l => chipLineaDetalle(l, '!text-[10px] !px-1.5 !py-0.5 !min-w-0')).join('')}
                                 <span class="flex-1 min-w-0 truncate text-slate-700">${escaparHtml(textoCortoIncidencia(i))}</span>
                                 <span class="text-[#E2001A] font-bold whitespace-nowrap">Ver detalle <i class="fa-solid fa-chevron-right text-[9px]"></i></span>
                             </button>`).join('')}
@@ -3887,7 +3962,7 @@
                 cont.innerHTML = htmlDetalleIncidencia(await res.json(), contexto === 'ruta' ? rutasMostradas[indiceRuta] : null);
             } catch (e) {
                 cont.innerHTML = `<p class="text-sm text-red-700 py-4" role="alert"><i class="fa-solid fa-triangle-exclamation mr-1"></i>
-                    No se ha podido abrir la incidencia${e.message ? ': ' + escaparHtml(e.message) : '.'}</p>`;
+                    No se ha podido abrir la incidencia: ${escaparHtml(textoError(e))}</p>`;
             }
         }
 
@@ -4066,7 +4141,10 @@
         const RADIO_MAX_ANALISIS_KM = 10;
 
         let zonasAnalisis = [];
-        let franjasAnalisis = [{ desde: '07:00', hasta: '09:00' }, { desde: '17:00', hasta: '19:00' }];
+        let franjasAnalisis = [
+            { desde: '07:00', hasta: '09:00' }, { desde: '11:00', hasta: '13:00' },
+            { desde: '17:00', hasta: '19:00' }, { desde: '21:00', hasta: '23:00' }
+        ];
         let estacionesAnalisis = [];
         let analisisInicializado = false;
 
@@ -4262,7 +4340,7 @@
                     <div class="card-surface rounded-2xl p-4">
                         <p class="text-[10px] font-bold text-slate-500 uppercase">Incidencias ${etiquetaTipoResultado('OBSERVADO')}</p>
                         <p class="text-2xl font-extrabold text-slate-800">${numeroAnalisis(cob.incidenciasEnPeriodo, 0)}</p>
-                        <p class="text-[11px] text-slate-500">${numeroAnalisis(cob.incidenciasEnReferencia, 0)} en el periodo de referencia</p>
+                        <p class="text-[11px] text-slate-500">${cob.referenciaCubierta ? `${numeroAnalisis(cob.incidenciasEnReferencia, 0)} en el periodo de referencia` : 'Sin datos suficientes del periodo de referencia'}</p>
                     </div>
                     <div class="card-surface rounded-2xl p-4">
                         <p class="text-[10px] font-bold text-slate-500 uppercase">Línea más afectada</p>
@@ -4275,67 +4353,101 @@
             if (lineas.length === 0) {
                 return resumen
                     + tarjetaMensajeAnalisis('No hay incidencias registradas en este periodo. Ten en cuenta que, si la aplicación estuvo apagada, un periodo sin incidencias puede ser un periodo sin datos.', false)
-                    + htmlCoberturaImpacto(cob) + bloqueListaAnalisis('Limitaciones del análisis', 'fa-scale-balanced', inf.limitaciones);
+                    + htmlCoberturaImpacto(cob, inf.periodo) + bloqueListaAnalisis('Limitaciones del análisis', 'fa-scale-balanced', inf.limitaciones);
             }
 
-            const filas = lineas.map(l => {
-                const obs = l.observado;
-                let comparacion;
-                if (l.comparacionDisponible && l.diferencia) {
-                    const d = l.diferencia;
-                    const clase = d.puntosPorcentaje > 0 || d.numeroIncidencias > 0 ? 'text-red-700'
-                        : (d.puntosPorcentaje < 0 || d.numeroIncidencias < 0 ? 'text-emerald-700' : 'text-slate-500');
-                    const signo = v => (v > 0 ? '+' : '') + numeroAnalisis(v);
-                    comparacion = `<span class="${clase} font-bold">${signo(d.numeroIncidencias)} inc. · ${signo(d.puntosPorcentaje)} pp</span>`;
-                } else {
-                    comparacion = `<span class="text-slate-400" title="${escaparHtml(l.motivoSinComparacion || '')}">Sin comparación</span>`;
+            // Criterio 3: cada valor lleva debajo el del periodo de referencia y la diferencia (en rojo si ha empeorado)
+            const celda = (l, campo, decimales, unidad = '') => {
+                const valor = l.observado[campo];
+                let comparacion = '';
+                if (l.comparacionDisponible && l.referencia) {
+                    const dif = valor - l.referencia[campo];
+                    const clase = dif > 0 ? 'text-red-700' : (dif < 0 ? 'text-emerald-700' : 'text-slate-500');
+                    comparacion = `<span class="block text-[11px] font-normal text-slate-500">antes ${numeroAnalisis(l.referencia[campo], decimales)}${unidad}
+                        <span class="${clase} font-bold">(${dif > 0 ? '+' : ''}${numeroAnalisis(dif, decimales)}${unidad ? ' pp' : ''})</span></span>`;
                 }
+                return `<td class="py-2 pr-3 text-right align-top"><strong>${numeroAnalisis(valor, decimales)}${unidad}</strong>${comparacion}</td>`;
+            };
+            const chipLinea = l => `<td class="py-2 pr-3 align-top"><span class="inline-block px-2 py-0.5 rounded-full text-white font-bold" style="background:${colorDeLinea(l.linea)}">${escaparHtml(l.linea)}</span></td>`;
+            const filas = lineas.map(l => {
                 const retraso = l.retrasoActual
                     ? `${l.retrasoActual.trenesConRetrasoDe10MinutosOMas}/${l.retrasoActual.trenesConDatos} trenes ≥10 min · media ${numeroAnalisis(l.retrasoActual.retrasoMedioMinutos)} min`
-                    : '<span class="text-slate-400">—</span>';
-                const acc = l.accesibilidad;
-                const sinAlternativa = acc
-                    ? `<span title="${escaparHtml((acc.estacionesSinAlternativa || []).join(', '))}">${numeroAnalisis(acc.porcentajeSinAlternativa)} % (${(acc.estacionesSinAlternativa || []).length}/${acc.estacionesDeLinea})</span>`
-                    : '<span class="text-slate-400">—</span>';
+                    : '<span class="text-slate-500">—</span>';
                 return `
                     <tr class="border-t border-slate-100">
-                        <td class="py-2 pr-3"><span class="inline-block px-2 py-0.5 rounded-full text-white font-bold" style="background:${colorDeLinea(l.linea)}">${escaparHtml(l.linea)}</span></td>
-                        <td class="py-2 pr-3 text-right">${numeroAnalisis(obs.numeroIncidencias, 0)}</td>
-                        <td class="py-2 pr-3 text-right">${numeroAnalisis(obs.minutosConIncidencia, 0)}</td>
-                        <td class="py-2 pr-3 text-right font-bold">${numeroAnalisis(obs.porcentajeTiempoAfectado)} %</td>
-                        <td class="py-2 pr-3 text-right">${numeroAnalisis(obs.declaracionesViajeros, 0)}</td>
-                        <td class="py-2 pr-3">${comparacion}</td>
-                        <td class="py-2 pr-3">${retraso}</td>
-                        <td class="py-2">${sinAlternativa}</td>
+                        ${chipLinea(l)}
+                        ${celda(l, 'numeroIncidencias', 0)}
+                        ${celda(l, 'minutosConIncidencia', 0)}
+                        ${celda(l, 'porcentajeTiempoAfectado', 1, ' %')}
+                        ${celda(l, 'declaracionesViajeros', 0)}
+                        <td class="py-2 align-top">${retraso}</td>
                     </tr>`;
             }).join('');
+            const sinComparacion = lineas.find(l => !l.comparacionDisponible);
+            const notaComparacion = sinComparacion
+                ? `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3"><strong>Sin comparación con el periodo anterior.</strong> ${escaparHtml(sinComparacion.motivoSinComparacion || 'No hay datos de ese periodo.')}</p>`
+                : '<p class="text-[11px] text-slate-500 mt-2">«Antes» es el periodo de referencia; entre paréntesis, la diferencia (en rojo, peor que antes; pp = puntos porcentuales).</p>';
 
             const tabla = `
                 <div class="card-surface rounded-2xl p-5">
-                    <h3 class="text-sm font-bold text-slate-800 mb-3">Impacto por línea <span class="text-xs font-normal text-slate-500">(de más a menos afectada)</span></h3>
+                    <h3 class="text-sm font-bold text-slate-800">Resultados observados por línea ${etiquetaTipoResultado('OBSERVADO')}</h3>
+                    <p class="text-[11px] text-slate-500 mb-3">Salen de las incidencias que ha registrado la aplicación y de los retrasos que envía Renfe. De más a menos afectada.</p>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-xs text-slate-700 min-w-[720px]">
+                        <table class="w-full text-xs text-slate-700 min-w-[640px]">
                             <thead class="text-[10px] uppercase text-slate-500 text-left">
                                 <tr>
                                     <th class="pb-2 pr-3">Línea</th>
-                                    <th class="pb-2 pr-3 text-right">Incidencias ${etiquetaTipoResultado('OBSERVADO')}</th>
+                                    <th class="pb-2 pr-3 text-right">Incidencias</th>
                                     <th class="pb-2 pr-3 text-right">Minutos</th>
-                                    <th class="pb-2 pr-3 text-right">% tiempo</th>
-                                    <th class="pb-2 pr-3 text-right">Declaraciones</th>
-                                    <th class="pb-2 pr-3">Vs. referencia</th>
-                                    <th class="pb-2 pr-3">Retraso ahora ${etiquetaTipoResultado('OBSERVADO')}</th>
-                                    <th class="pb-2">Sin alternativa ${etiquetaTipoResultado('ESTIMADO')}</th>
+                                    <th class="pb-2 pr-3 text-right">% del periodo</th>
+                                    <th class="pb-2 pr-3 text-right">Viajeros que declararon</th>
+                                    <th class="pb-2">Retraso ahora</th>
                                 </tr>
                             </thead>
                             <tbody>${filas}</tbody>
                         </table>
                     </div>
-                    <p class="text-[11px] text-slate-500 mt-2">«Vs. referencia»: diferencia en número de incidencias y en puntos porcentuales de tiempo afectado (en rojo, peor que la referencia).
-                       «Sin alternativa»: estaciones de la línea por las que no pasa otra línea sin incidencias; pasa el ratón para verlas.</p>
-                </div>`;
+                    ${notaComparacion}
+                </div>
+                ${htmlEstacionesAfectadasImpacto(lineas, chipLinea)}`;
 
             return resumen + tabla + htmlIncidenciasImpacto(inf.incidencias || [])
-                + htmlCoberturaImpacto(cob) + bloqueListaAnalisis('Limitaciones del análisis', 'fa-scale-balanced', inf.limitaciones);
+                + htmlCoberturaImpacto(cob, inf.periodo) + bloqueListaAnalisis('Limitaciones del análisis', 'fa-scale-balanced', inf.limitaciones);
+        }
+
+        /** Resultados estimados de US-030, aparte de los observados: estaciones de cada línea que se quedan sin alternativa. */
+        function htmlEstacionesAfectadasImpacto(lineas, chipLinea) {
+            const conDatos = lineas.filter(l => l.accesibilidad);
+            if (!conDatos.length) return '';
+            const filas = conDatos.map(l => {
+                const acc = l.accesibilidad;
+                const nombres = acc.estacionesSinAlternativa || [];
+                return `<tr class="border-t border-slate-100">
+                        ${chipLinea(l)}
+                        <td class="py-2 pr-3 text-right align-top whitespace-nowrap"><strong>${nombres.length} de ${acc.estacionesDeLinea}</strong> (${numeroAnalisis(acc.porcentajeSinAlternativa)} %)</td>
+                        <td class="py-2 align-top">${nombres.length ? nombres.map(escaparHtml).join(', ') : 'Ninguna: en todas para otra línea sin incidencias'}</td>
+                    </tr>`;
+            }).join('');
+            return `<div class="card-surface rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-slate-800">Estaciones afectadas ${etiquetaTipoResultado('ESTIMADO')}</h3>
+                    <p class="text-[11px] text-slate-500 mb-3">Estaciones que se quedan sin alternativa. No es un dato medido. ${escaparHtml(conDatos[0].accesibilidad.supuesto || '')}</p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-slate-700 min-w-[480px]">
+                            <thead class="text-[10px] uppercase text-slate-500 text-left">
+                                <tr><th class="pb-2 pr-3">Línea</th><th class="pb-2 pr-3 text-right">Sin alternativa</th><th class="pb-2">Estaciones</th></tr>
+                            </thead>
+                            <tbody>${filas}</tbody>
+                        </table>
+                    </div>
+                </div>`;
+        }
+
+        /** Qué % del periodo analizado tiene histórico de incidencias (desde el primer registro guardado). */
+        function porcentajePeriodoConDatos(periodo, primerRegistro) {
+            const total = periodo?.minutosObservables || 0;
+            if (!primerRegistro || total <= 0) return 0;
+            const minutosSinDatos = Math.max(0, (new Date(primerRegistro) - new Date(periodo.desde)) / 60000);
+            return Math.max(0, 100 * (1 - minutosSinDatos / total));
         }
 
         /** Lista desplegable de las incidencias que entran en el análisis. */
@@ -4358,11 +4470,12 @@
         }
 
         /** Explica qué datos se han usado y hasta dónde llegan (criterio 3 de US-030). */
-        function htmlCoberturaImpacto(cob) {
+        function htmlCoberturaImpacto(cob, periodo) {
             const sino = v => v ? '<span class="text-emerald-700 font-bold">sí</span>' : '<span class="text-red-700 font-bold">no</span>';
-            return `<details class="card-surface rounded-2xl p-5 text-xs text-slate-600">
+            return `<details open class="card-surface rounded-2xl p-5 text-xs text-slate-600">
                         <summary class="cursor-pointer font-bold text-slate-700"><i class="fa-solid fa-database mr-1.5"></i>Cobertura de los datos</summary>
                         <ul class="mt-2 space-y-1">
+                            <li>Parte del periodo con histórico de incidencias: <strong>${numeroAnalisis(porcentajePeriodoConDatos(periodo, cob.primerRegistroIncidencias))} %</strong></li>
                             <li>Histórico de incidencias desde: <strong>${formatearFechaIncidencia(cob.primerRegistroIncidencias)}</strong></li>
                             <li>El histórico cubre el periodo analizado: ${sino(cob.periodoCubierto)} · y el de referencia: ${sino(cob.referenciaCubierta)}</li>
                             <li>Horarios cargados: ${escaparHtml(cob.horariosValidosDesde || '—')} a ${escaparHtml(cob.horariosValidosHasta || '—')} · cubren el periodo: ${sino(cob.horariosVigentesEnPeriodo)}</li>
@@ -4377,15 +4490,32 @@
         function anadirZonaAnalisis() {
             const nombre = document.getElementById('zonaEstacion').value.trim();
             const radio = parseFloat(document.getElementById('zonaRadio').value);
-            const estacion = estacionesAnalisis.find(e => e.nombre.toLowerCase() === nombre.toLowerCase());
-            if (!estacion) return mostrarMensajeZonas(estacionesAnalisis.length ? 'Elige una estación de la lista.' : 'No se ha podido cargar la lista de estaciones.');
+            const centro = leerPuntoAnalisis(nombre)
+                || estacionesAnalisis.find(e => e.nombre.toLowerCase() === nombre.toLowerCase());
+            if (!centro) return mostrarMensajeZonas(estacionesAnalisis.length
+                ? 'Elige una estación de la lista o escribe las coordenadas de un punto de la zona de Madrid (p. ej. 40.4530, -3.6883).'
+                : 'No se ha podido cargar la lista de estaciones. Puedes escribir las coordenadas de un punto.');
             if (!(radio >= 0.1 && radio <= RADIO_MAX_ANALISIS_KM)) return mostrarMensajeZonas(`El radio debe estar entre 0,1 y ${RADIO_MAX_ANALISIS_KM} km.`);
-            if (zonasAnalisis.some(z => z.nombre === estacion.nombre)) return mostrarMensajeZonas('Esa zona ya está en la lista.');
+            if (zonasAnalisis.some(z => z.nombre === centro.nombre)) return mostrarMensajeZonas('Esa zona ya está en la lista.');
             if (zonasAnalisis.length >= MAX_ZONAS_ANALISIS) return mostrarMensajeZonas(`Como máximo se pueden comparar ${MAX_ZONAS_ANALISIS} zonas.`);
-            zonasAnalisis.push({ nombre: estacion.nombre, latitud: estacion.latitud, longitud: estacion.longitud, radioKm: radio });
+            zonasAnalisis.push({ nombre: centro.nombre, latitud: centro.latitud, longitud: centro.longitud, radioKm: radio });
             document.getElementById('zonaEstacion').value = '';
             mostrarMensajeZonas(null);
             renderizarZonasAnalisis();
+        }
+
+        /**
+         * Convierte un texto «latitud, longitud» en el centro de una zona, o null si no lo es. Así se
+         * pueden estudiar sitios lejos de una estación (US-008, criterios 1 y 4). Solo acepta puntos de
+         * Madrid y alrededores, para detectar coordenadas al revés o sin el signo menos.
+         */
+        function leerPuntoAnalisis(texto) {
+            const partes = texto.match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
+            if (!partes) return null;
+            const latitud = Number(partes[1]);
+            const longitud = Number(partes[2]);
+            if (latitud < 39.5 || latitud > 41.5 || longitud < -5 || longitud > -2.5) return null;
+            return { nombre: `Punto ${latitud}, ${longitud}`, latitud, longitud };
         }
 
         /** Quita una zona de la lista. */

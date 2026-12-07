@@ -278,6 +278,16 @@ public class ServicioIncidencias {
     }
 
     /**
+     * Devuelve las incidencias activas de todas las líneas y las que terminaron en las últimas
+     * HORAS_FINALIZADAS_RECIENTES horas. Lo necesitamos para que la pestaña Incidencias enseñe las
+     * finalizadas aparte sin tener que elegir una línea (criterio 4 de US-031).
+     */
+    @Transactional(readOnly = true)
+    public List<Incidencia> listarActivasYRecientes(LocalDateTime ahora) {
+        return repositorio.buscarActivasYRecientes(ahora.minusHours(HORAS_FINALIZADAS_RECIENTES));
+    }
+
+    /**
      * Devuelve las incidencias de las líneas frecuentes de un viajero: primero las activas y después
      * las finalizadas en las últimas HORAS_FINALIZADAS_RECIENTES horas, cada grupo de la más reciente
      * a la más antigua. Lo necesitamos para el criterio 1 de US-031 (incidencias relevantes para las
@@ -411,6 +421,8 @@ public class ServicioIncidencias {
         // grupos). Con el tráfico del proyecto es muy improbable; si hiciera falta, la solución sería
         // bloqueo optimista (@Version en Incidencia).
         grupo.sumarDeclarante(ahora);
+        // Solo con el tipo OTRO: en los demás el campo «¿Qué ocurre?» está oculto en la web
+        if (tipo.requiereEspecificacion()) grupo.anadirDetalleDeViajero(textoEspecificacion, MAX_DESCRIPCION);
         grupo = repositorio.save(grupo);
         try {
             declaraciones.save(new DeclaracionIncidencia(grupo, usuario, tipo, textoEspecificacion,

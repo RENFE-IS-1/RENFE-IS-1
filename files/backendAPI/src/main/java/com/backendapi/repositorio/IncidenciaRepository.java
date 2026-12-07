@@ -70,6 +70,14 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long> {
     List<Incidencia> buscarActivasYRecientesDeLinea(@Param("linea") String linea, @Param("desde") LocalDateTime desde);
 
     /**
+     * Devuelve las incidencias de todas las líneas que siguen activas o que terminaron después de
+     * "desde", de la más reciente a la más antigua. Lo necesitamos para que la lista general de US-031
+     * enseñe también las finalizadas hace poco (criterio 4).
+     */
+    @Query("SELECT i FROM Incidencia i WHERE i.fin IS NULL OR i.fin >= :desde ORDER BY i.inicio DESC")
+    List<Incidencia> buscarActivasYRecientes(@Param("desde") LocalDateTime desde);
+
+    /**
      * Igual que buscarActivasYRecientesDeLinea pero para varias líneas a la vez. Lo necesitamos para
      * mostrar al viajero las incidencias de todas sus líneas frecuentes con una sola consulta (US-031).
      */
@@ -91,4 +99,11 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long> {
      * hay histórico y, por tanto, si el periodo de referencia está cubierto por los datos.
      */
     Optional<Incidencia> findFirstByOrderByInicioAsc();
+
+    /**
+     * Devuelve la incidencia más antigua que no es del origen indicado. Lo necesitamos en US-030 para saber
+     * desde cuándo registra datos la aplicación sin contar los avisos de Renfe, que llegan con una fecha de
+     * inicio de semanas o meses antes de que la aplicación los recibiera.
+     */
+    Optional<Incidencia> findFirstByOrigenNotOrderByInicioAsc(OrigenIncidencia origen);
 }

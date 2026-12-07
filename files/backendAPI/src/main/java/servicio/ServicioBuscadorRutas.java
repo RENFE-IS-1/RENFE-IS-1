@@ -275,6 +275,11 @@ public class ServicioBuscadorRutas {
                 return MotivoSinRuta.SIN_CONEXION;
             }
             LocalDate dia = hora.toLocalDate();
+            // El día siguiente al último de los horarios tampoco está cubierto, aunque la víspera sí haya trenes
+            LocalDate inicio = red.getInicioValidez(), fin = red.getFinValidez();
+            if ((fin != null && dia.isAfter(fin)) || (inicio != null && dia.isBefore(inicio))) {
+                return MotivoSinRuta.HORARIOS_NO_VIGENTES;
+            }
             boolean[] activos = recorridosActivos(dia.minusDays(1), dia.plusDays(1));
             boolean alguno = false;
             for (boolean a : activos) alguno |= a;
@@ -342,6 +347,7 @@ public class ServicioBuscadorRutas {
             if (rp != null) programadas.add(rp);
         }
         if (programadas.isEmpty()) return List.of();
+        if (llegarAntes) return elegirSalidasMasTardias(programadas, minimo);
 
         LocalDateTime mejorLlegadaMinimo = LocalDateTime.MAX;
         LocalDateTime mejorLlegada = LocalDateTime.MAX;
@@ -357,6 +363,34 @@ public class ServicioBuscadorRutas {
             if (aceptable && cercana) elegidas.add(rp);
         }
         elegidas.sort(Comparator.comparing(RutaProgramada::llegada)
+                .thenComparingInt(RutaProgramada::tramos)
+                .thenComparing(RutaProgramada::clave));
+        return elegidas.subList(0, Math.min(MAX_OPCIONES, elegidas.size()));
+    }
+
+    /**
+     * US-011, criterio 4: entre las rutas que llegan a tiempo, elige las que salen más tarde. Lo
+     * necesitamos porque al pedir «Llegar antes de» la mejor opción es la más cercana a la hora pedida:
+     * antes se elegían las que llegaban más pronto y podía salir solo un tren de madrugada.
+     * Como al buscar por salida, un transbordo de más solo se acepta si ahorra AHORRO_MINIMO minutos y
+     * se descartan las que salen más de MAX_RETRASO_MINUTOS antes que la mejor.
+     */
+    private static List<RutaProgramada> elegirSalidasMasTardias(List<RutaProgramada> programadas, int minimo) {
+        LocalDateTime mejorSalida = LocalDateTime.MIN;
+        LocalDateTime mejorSalidaMinimo = LocalDateTime.MIN;
+        for (RutaProgramada rp : programadas) {
+            LocalDateTime salida = rp.ruta().getFechaHoraSalida();
+            if (salida.isAfter(mejorSalida)) mejorSalida = salida;
+            if (rp.tramos() == minimo && salida.isAfter(mejorSalidaMinimo)) mejorSalidaMinimo = salida;
+        }
+        List<RutaProgramada> elegidas = new ArrayList<>();
+        for (RutaProgramada rp : programadas) {
+            LocalDateTime salida = rp.ruta().getFechaHoraSalida();
+            boolean aceptable = rp.tramos() == minimo || !salida.isBefore(mejorSalidaMinimo.plusMinutes(AHORRO_MINIMO));
+            boolean cercana = !salida.isBefore(mejorSalida.minusMinutes(MAX_RETRASO_MINUTOS));
+            if (aceptable && cercana) elegidas.add(rp);
+        }
+        elegidas.sort(Comparator.comparing((RutaProgramada rp) -> rp.ruta().getFechaHoraSalida()).reversed()
                 .thenComparingInt(RutaProgramada::tramos)
                 .thenComparing(RutaProgramada::clave));
         return elegidas.subList(0, Math.min(MAX_OPCIONES, elegidas.size()));
