@@ -14,6 +14,13 @@ class TarifasCercaniasTest {
 
     private final TarifasCercanias tarifas = TarifasCercanias.porDefecto();
 
+    /** Vallecas cambió de código en los horarios de diciembre (70001 → 70005): las dos tienen zona A. */
+    @Test
+    void vallecasConSusDosCodigos_zonaA() {
+        assertEquals("A", tarifas.zonaDe("70001"));
+        assertEquals("A", tarifas.zonaDe("70005"));
+    }
+
     /** T-034.6: los precios se leen de tarifas/precios_cercanias.csv y son los que había en el código. */
     @Test
     void preciosLeidosDelArchivo() {
