@@ -51,6 +51,10 @@ public class ActualizadorTiempoReal {
     /** Momento (en ms) de la última descarga en la que los datos en tiempo real respondieron bien. */
     private volatile long ultimaActualizacionExitosaMs = -1;
 
+    /**
+     * Recibe el cliente de Renfe, la red donde se guardan los datos en tiempo real, el servicio que
+     * detecta incidencias a partir de ellos y cada cuánto se descarga cuando todo va bien (Spring los inyecta).
+     */
     @Autowired
     public ActualizadorTiempoReal(ClienteApiRenfe cliente, RedTransporte red,
                                   ServicioIncidencias servicioIncidencias,
@@ -59,6 +63,10 @@ public class ActualizadorTiempoReal {
         this(cliente, red, servicioIncidencias, activo, intervaloMs, System::currentTimeMillis);
     }
 
+    /**
+     * Igual que el constructor anterior, pero con el reloj que se usa para medir el tiempo entre
+     * descargas. Lo necesitamos en los tests para simular el paso del tiempo sin esperar de verdad.
+     */
     ActualizadorTiempoReal(ClienteApiRenfe cliente, RedTransporte red, ServicioIncidencias servicioIncidencias,
                            boolean activo, long intervaloMs, LongSupplier relojMs) {
         this.cliente = cliente;
@@ -69,6 +77,13 @@ public class ActualizadorTiempoReal {
         this.relojMs = relojMs;
     }
 
+    /**
+     * Se ejecuta cada renfe.api.reintento-ms (10 s por defecto) y, si toca (ver tocaDescargar), descarga
+     * los datos en tiempo real de Renfe y, con ellos, detecta las incidencias por retraso y registra
+     * los avisos oficiales. Las dos tareas van después de la descarga porque necesitan los datos recién
+     * actualizados, y cada una tiene su propio try/catch: si una falla solo se anota el error, la otra
+     * se ejecuta igual y los datos del mapa y de las llegadas no se ven afectados.
+     */
     @Scheduled(initialDelay = 0, fixedDelayString = "${renfe.api.reintento-ms:10000}")
     public void actualizar() {
         if (!activo) return;
@@ -97,13 +112,20 @@ public class ActualizadorTiempoReal {
         }
     }
 
+    /**
+     * Decide si hay que descargar ahora. Lo necesitamos para reintentar enseguida cuando Renfe falla,
+     * sin descargar más a menudo cuando todo va bien:
+     * - si todavía no se ha intentado ninguna descarga (al arrancar), sí;
+     * - si en la última falló alguno de los tres datos (posiciones, horarios o incidencias), sí;
+     * - si salió bien, solo cuando han pasado intervaloMs desde entonces.
+     */
     boolean tocaDescargar(long ahoraMs) {
         if (ultimaDescargaMs < 0) return true;
         if (!isTiempoRealOperativo()) return true;
         return ahoraMs - ultimaDescargaMs >= intervaloMs;
     }
 
-    /** Indica si al menos los horarios o posiciones en tiempo real están activos. */
+    /** Indica si en la última descarga llegaron bien los tres datos: posiciones, retrasos y avisos. */
     public boolean isTiempoRealOperativo() {
         return red.isPosicionesTiempoRealActivas()
                 && red.isHorariosTiempoRealActivos()
