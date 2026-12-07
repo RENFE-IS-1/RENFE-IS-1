@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -47,6 +48,8 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
 
     // Almacena en memoria la lista de vehículos en tiempo real obtenida de Renfe
     private final List<GtfsRtJsonDto.VehiclePosition> posicionesEnVivo = Collections.synchronizedList(new ArrayList<>());
+    /** Hora a la que Renfe tomó las últimas posiciones descargadas (no la de la descarga); null si no se sabe. */
+    private volatile Instant horaDatosPosiciones;
 
     /**
      * Cada petición espera como mucho renfe.api.timeout-ms (5 s por defecto) para conectar y otro
@@ -100,6 +103,7 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
             GtfsRtJsonDto datos = restTemplate.getForObject(urlPosiciones, GtfsRtJsonDto.class);
             if (datos == null || datos.getEntity() == null) {
                 posicionesEnVivo.clear();
+                horaDatosPosiciones = null;
                 return false;
             }
 
@@ -123,12 +127,36 @@ public class ClienteApiRenfe implements FuenteDatosExterna {
 
             posicionesEnVivo.clear();
             posicionesEnVivo.addAll(nuevasPosiciones);
+            horaDatosPosiciones = horaDeLosDatos(datos, nuevasPosiciones);
             return true;
         } catch (Exception e) {
             posicionesEnVivo.clear();
+            horaDatosPosiciones = null;
             System.err.println("Motivo del fallo: " + e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * TT-003.6: hora de los datos según Renfe. Se usa la posición más reciente de los trenes y, si
+     * ninguna trae hora, la de la cabecera del feed. Null si Renfe no manda ninguna de las dos.
+     */
+    static Instant horaDeLosDatos(GtfsRtJsonDto datos, List<GtfsRtJsonDto.VehiclePosition> posiciones) {
+        Long maximo = null;
+        for (GtfsRtJsonDto.VehiclePosition p : posiciones) {
+            Long t = p.getTimestamp();
+            if (t != null && t > 0 && (maximo == null || t > maximo)) maximo = t;
+        }
+        if (maximo == null && datos.getHeader() != null) {
+            Long t = datos.getHeader().getTimestamp();
+            if (t != null && t > 0) maximo = t;
+        }
+        return maximo == null ? null : Instant.ofEpochSecond(maximo);
+    }
+
+    /** Hora a la que Renfe tomó las últimas posiciones (TT-003.6); null si no se sabe. */
+    public Instant getHoraDatosPosiciones() {
+        return horaDatosPosiciones;
     }
 
     private static boolean posicionValida(GtfsRtJsonDto.VehiclePosition vehiculo) {

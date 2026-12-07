@@ -128,6 +128,21 @@ class MapaTrenesUnitTest {
         assertEquals(true, antigua.get("obsoleto"));
     }
 
+    /** TT-003.6: si Renfe manda la hora de sus datos, se enseña esa y no la de la descarga. */
+    @Test
+    void getTrenesMapa_usaLaHoraDeLosDatosDeRenfe() {
+        when(actualizador.getPosicionesEnVivo()).thenReturn(List.of(vehiculo("1000_C1_TEST", 40.4393, -3.6866)));
+        long recienDescargado = System.currentTimeMillis() - 5_000;
+        Instant datosDeHace10min = Instant.ofEpochMilli(System.currentTimeMillis() - 10 * 60_000);
+        when(actualizador.getUltimaDescargaPosicionesMs()).thenReturn(recienDescargado);
+        when(actualizador.getHoraDatosPosiciones()).thenReturn(datosDeHace10min);
+
+        Map<String, Object> res = controller.obtenerTrenesParaMapa();
+        assertEquals(datosDeHace10min.toString(), res.get("actualizado"));
+        assertEquals(Instant.ofEpochMilli(recienDescargado).toString(), res.get("descargado"));
+        assertEquals(true, res.get("obsoleto"), "Renfe no ha renovado sus datos aunque la descarga sea reciente");
+    }
+
     /** Sin ninguna descarga correcta todavía no hay hora: la web dice que no hay posiciones. */
     @Test
     void getTrenesMapa_sinDescargaCorrecta_sinHora() {

@@ -36,6 +36,9 @@ import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * API REST del proyecto. Se puede probar desde el navegador en /swagger-ui.html.
+ */
 @RestController
 @RequestMapping("/api")
 @CrossOrigin(origins = "*")
@@ -51,11 +54,13 @@ public class RutasController {
     private final ComprobadorTituloTransporte comprobadorTitulo;
     private final ActualizadorTiempoReal actualizadorTiempoReal;
 
+    // 1. Constructor de 4 parámetros (para que los tests de integración sigan funcionando)
     public RutasController(RedTransporte red, BuscadorEstaciones buscadorEstaciones,
                            ConsultaLlegadas consultaLlegadas, ServicioBuscadorRutas buscadorRutas) {
         this(red, buscadorEstaciones, consultaLlegadas, buscadorRutas, null);
     }
 
+    // 2. Constructor principal de 5 parámetros (usado por Spring Boot)
     @Autowired
     public RutasController(RedTransporte red, BuscadorEstaciones buscadorEstaciones,
                            ConsultaLlegadas consultaLlegadas, ServicioBuscadorRutas buscadorRutas,
@@ -107,6 +112,9 @@ public class RutasController {
             double lat = latitud, lon = longitud;
 
             String tripId = (vp.getTrip() != null && vp.getTrip().getTripId() != null) ? vp.getTrip().getTripId() : "";
+            // Revisión: el feed de posiciones de Renfe es de toda España. Sin este filtro, los trenes de
+            // Sevilla, Valencia o Santander se pintaban en Madrid (sobre la estación de Madrid más cercana
+            // a su GPS). Solo se muestran los del núcleo de Madrid, cuyo trip_id empieza por "10".
             if (!tripId.startsWith(com.backendapi.servicio.ServicioIncidencias.PREFIJO_VIAJES_MADRID)) continue;
 
             // Línea: la del viaje en los horarios si se conoce; si no, la que se deduce del identificador.
@@ -115,6 +123,7 @@ public class RutasController {
             String linea = lineaGtfs != null && lineaGtfs.getShortName() != null
                     ? lineaGtfs.getShortName() : extraerLineaDeRouteId(tripId);
 
+            // Filtramos estaciones de esa línea si la conocemos; si no, usamos todas
             List<Estacion> candidatas = !linea.isBlank() ? red.getEstacionesDeLinea(linea) : java.util.Collections.emptyList();
             if (candidatas.size() < 2) candidatas = todasEstaciones;
 
@@ -164,11 +173,16 @@ public class RutasController {
 
         long ultimaDescargaMs = actualizadorTiempoReal != null ? actualizadorTiempoReal.getUltimaDescargaPosicionesMs() : -1;
         boolean conDatos = ultimaDescargaMs >= 0;
+        // TT-003.6: la hora que se enseña es la de los datos según Renfe; solo si Renfe no la manda,
+        // la de la descarga. Así un feed que Renfe no renueva se marca como antiguo aunque se descargue.
+        java.time.Instant horaDatos = conDatos ? actualizadorTiempoReal.getHoraDatosPosiciones() : null;
+        long horaMs = horaDatos != null ? horaDatos.toEpochMilli() : ultimaDescargaMs;
 
         java.util.Map<String, Object> respuesta = new java.util.LinkedHashMap<>();
         respuesta.put("disponible", actualizadorTiempoReal != null);
-        respuesta.put("actualizado", conDatos ? java.time.Instant.ofEpochMilli(ultimaDescargaMs).toString() : null);
-        respuesta.put("obsoleto", conDatos && System.currentTimeMillis() - ultimaDescargaMs > MS_DATOS_ANTIGUOS);
+        respuesta.put("actualizado", conDatos ? java.time.Instant.ofEpochMilli(horaMs).toString() : null);
+        respuesta.put("descargado", conDatos ? java.time.Instant.ofEpochMilli(ultimaDescargaMs).toString() : null);
+        respuesta.put("obsoleto", conDatos && System.currentTimeMillis() - horaMs > MS_DATOS_ANTIGUOS);
         respuesta.put("trenes", trenes);
         return respuesta;
     }
@@ -234,6 +248,7 @@ public class RutasController {
         return m.find() ? m.group(1).toUpperCase() : routeId;
     }
 
+    /** Todas las estaciones o, con ?nombre=, las que coinciden (sin distinguir tildes ni mayúsculas). */
     @GetMapping("/estaciones")
     public List<Estacion> estaciones(@RequestParam(name = "nombre", required = false) String nombre) {
         if (nombre == null || nombre.isBlank()) return red.getAllEstaciones();
@@ -256,6 +271,7 @@ public class RutasController {
                 .toList();
     }
 
+    /** US-004: próximos trenes de una estación adaptados al DTO de tiempo real. */
     @GetMapping("/estaciones/{id}/llegadas")
     public List<LlegadaDTO> llegadas(
             @PathVariable("id") String id,
@@ -266,9 +282,21 @@ public class RutasController {
 
         LocalDateTime hora = desde != null ? desde : ahora();
         List<Llegada> listaLlegadas = consultaLlegadas.proximasLlegadas(estacion(id), hora, max, linea);
+        // US-025: la conversión está en LlegadaDTO.desde. Antes se tomaba como hora planificada la que
+        // ya llevaba sumado el retraso, y la estimada lo sumaba otra vez.
         return listaLlegadas.stream().map(LlegadaDTO::desde).toList();
     }
 
+    /**
+     * US-025: detalle de una estación en una sola respuesta: nombre, ubicación, líneas, próximas
+     * llegadas (cada una dice si es tiempo real o horario previsto), hora de la consulta y del último
+     * dato en tiempo real y, si no hay llegadas, el motivo. La web lo necesita para la vista de detalle.
+     *
+     * @param id    código de la estación (stop_id); 404 si no existe
+     * @param desde hora desde la que se buscan llegadas; si no se indica, ahora (lo usan los tests)
+     * @param linea filtro opcional por línea (C4 incluye C4a y C4b)
+     * @param max   número de llegadas, entre 1 y 50
+     */
     @GetMapping("/estaciones/{id}/detalle")
     public DetalleEstacion detalleEstacion(
             @PathVariable("id") String id,
@@ -300,6 +328,7 @@ public class RutasController {
                 motivo == null ? null : motivo.getMensaje());
     }
 
+    /** Estaciones del recorrido más largo disponible para una línea de Cercanías. */
     @GetMapping("/lineas/{linea}/estaciones")
     public List<Estacion> estacionesDeLinea(@PathVariable("linea") String linea) {
         List<Estacion> estaciones = red.getEstacionesDeLinea(linea);
@@ -310,8 +339,13 @@ public class RutasController {
         return estaciones;
     }
 
+    /** Un ramal de una línea (por ejemplo C4a) con sus estaciones en orden. */
     public record Ramal(String nombre, List<Estacion> estaciones) {}
 
+    /**
+     * Recorrido completo de una línea para dibujarlo en la web. Las líneas con bifurcación (C4 y C8)
+     * devuelven un ramal por cada rama (C4a y C4b, C8a y C8b); las demás, un solo ramal.
+     */
     @GetMapping("/lineas/{linea}/ramales")
     public List<Ramal> ramalesDeLinea(@PathVariable("linea") String linea) {
         List<Ramal> ramales = new java.util.ArrayList<>();
@@ -363,6 +397,7 @@ public class RutasController {
         }
         comprobadorTitulo.aplicar(encontradas, new ComprobadorTituloTransporte.TituloViajero(
                 tipoTitulo, zonaAbono, tituloOrigen, tituloDestino, caducidadTitulo));
+        // US-022: cada ruta con tiempo real dice de cuándo es ese dato
         LocalDateTime ultimaDescarga = consultaLlegadas.horaUltimaDescargaTiempoReal();
         encontradas.forEach(r -> r.setUltimaActualizacionTiempoReal(ultimaDescarga));
 
@@ -374,8 +409,17 @@ public class RutasController {
     }
 
     /** US-022/US-011: motivo del fallo y, si existe, la primera salida planificada disponible. */
+    /**
+     * US-022: respuesta cuando no hay ruta: el motivo (para que la web elija qué proponer), el texto y,
+     * si la hay, la primera salida con trenes (US-011, criterio 6).
+     */
     public record SinRuta(MotivoSinRuta motivo, String mensaje, LocalDateTime primeraSalidaDisponible) {}
 
+    /**
+     * US-022, criterio 7: por qué {@code /rutas} no ha devuelto ninguna ruta con esos mismos
+     * parámetros. La web lo llama solo cuando la lista llega vacía, así {@code /rutas} sigue
+     * devolviendo una lista como antes.
+     */
     @GetMapping("/rutas/motivo-sin-ruta")
     public SinRuta motivoSinRuta(
             @RequestParam(name = "origen") String origen,
@@ -396,6 +440,7 @@ public class RutasController {
     private Estacion estacion(String texto) {
         List<Estacion> encontradas = buscadorEstaciones.buscar(texto);
 
+        // 1. Sin coincidencias
         if (encontradas.isEmpty()) {
             throw new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
@@ -405,12 +450,14 @@ public class RutasController {
 
         String normBuscado = BuscadorEstaciones.normalizar(texto);
 
+        // 2. Coincidencia EXACTA (mayúsculas/tildes ignoradas)
         for (Estacion e : encontradas) {
             if (BuscadorEstaciones.normalizar(e.getNombre()).equals(normBuscado)) {
                 return e;
             }
         }
 
+        // 3. Caso especial de alias para Atocha o Chamartín
         for (Estacion e : encontradas) {
             String normNombre = BuscadorEstaciones.normalizar(e.getNombre());
             if (normNombre.contains(normBuscado) && (normBuscado.equals("atocha") || normBuscado.equals("chamartin"))) {
@@ -418,10 +465,12 @@ public class RutasController {
             }
         }
 
+        // 4. Si solo hay 1 coincidencia única
         if (encontradas.size() == 1) {
             return encontradas.get(0);
         }
 
+        // 5. Si hay 2 o más coincidencias (ej: "alcala" o "san"), lanzamos el error de ambigüedad
         String listaOpciones = encontradas.stream()
                 .map(Estacion::getNombre)
                 .reduce((a, b) -> a + " | " + b)
