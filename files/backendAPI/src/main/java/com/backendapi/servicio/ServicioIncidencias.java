@@ -13,6 +13,8 @@ import modelo.Linea;
 import modelo.Viaje;
 import repositorio.RedTransporte;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,8 +40,8 @@ import java.util.regex.Pattern;
 /**
  * Detección de incidencias en las líneas (US-017).
  *
- * Parte 1: detección propia por acumulación de retrasos. Cuando al menos MIN_TRENES_RETRASADOS
- * trenes de una misma línea llevan MIN_RETRASO_SEGUNDOS o más de retraso, se registra una
+ * Parte 1: detección propia por acumulación de retrasos. Cuando al menos minTrenesRetrasados
+ * trenes de una misma línea llevan minRetrasoSegundos o más de retraso, se registra una
  * incidencia por retraso en esa línea (criterio 2). Si se sigue detectando no se duplica
  * (criterio 3) y, cuando deja de detectarse, se cierra con su hora de fin (criterio 4).
  *
@@ -54,10 +56,16 @@ import java.util.regex.Pattern;
 @Service
 public class ServicioIncidencias {
 
-    /** Número mínimo de trenes retrasados en una línea para registrar una incidencia (criterio 2). */
+    /**
+     * Número mínimo de trenes retrasados en una línea para registrar una incidencia (criterio 2), si
+     * no se cambia con incidencias.min-trenes-retrasados en application.properties (TT-017.7).
+     */
     static final int MIN_TRENES_RETRASADOS = 3;
 
-    /** Retraso mínimo de un tren, en segundos, para contarlo como retrasado: 10 minutos (criterio 2). */
+    /**
+     * Retraso mínimo de un tren, en segundos, para contarlo como retrasado: 10 minutos (criterio 2), si
+     * no se cambia con incidencias.min-retraso-segundos en application.properties (TT-017.7).
+     */
     static final int MIN_RETRASO_SEGUNDOS = 600;
 
     /** Tipo que se guarda en las incidencias detectadas por retrasos. */
@@ -94,16 +102,36 @@ public class ServicioIncidencias {
     private final IncidenciaRepository repositorio;
     private final DeclaracionIncidenciaRepository declaraciones;
     private final RedTransporte red;
+    /** Umbrales de la detección por retraso que se usan de verdad (los de la configuración). */
+    private final int minTrenesRetrasados;
+    private final int minRetrasoSegundos;
 
     /**
      * Recibe los repositorios de incidencias y de declaraciones y la red con las líneas y los
-     * retrasos en tiempo real (Spring los inyecta).
+     * retrasos en tiempo real, con los umbrales por defecto (3 trenes, 10 minutos). Lo usan los tests.
      */
     public ServicioIncidencias(IncidenciaRepository repositorio, DeclaracionIncidenciaRepository declaraciones,
                                RedTransporte red) {
+        this(repositorio, declaraciones, red, MIN_TRENES_RETRASADOS, MIN_RETRASO_SEGUNDOS);
+    }
+
+    /**
+     * Igual que el anterior, pero con los umbrales de application.properties (TT-017.7): así se pueden
+     * cambiar sin tocar el código. Spring los inyecta; si faltan, valen 3 trenes y 600 s.
+     */
+    @Autowired
+    public ServicioIncidencias(IncidenciaRepository repositorio, DeclaracionIncidenciaRepository declaraciones,
+                               RedTransporte red,
+                               @Value("${incidencias.min-trenes-retrasados:3}") int minTrenesRetrasados,
+                               @Value("${incidencias.min-retraso-segundos:600}") int minRetrasoSegundos) {
+        if (minTrenesRetrasados < 1 || minRetrasoSegundos < 1) {
+            throw new IllegalArgumentException("Los umbrales de incidencias por retraso tienen que ser mayores que 0.");
+        }
         this.repositorio = repositorio;
         this.declaraciones = declaraciones;
         this.red = red;
+        this.minTrenesRetrasados = minTrenesRetrasados;
+        this.minRetrasoSegundos = minRetrasoSegundos;
     }
 
     /**
@@ -126,7 +154,7 @@ public class ServicioIncidencias {
         for (Map.Entry<String, Integer> entrada : retrasadosPorLinea.entrySet()) {
             String linea = entrada.getKey();
             int trenes = entrada.getValue();
-            if (trenes < MIN_TRENES_RETRASADOS) continue;
+            if (trenes < minTrenesRetrasados) continue;
 
             String descripcion = descripcionRetraso(trenes);
             Optional<Incidencia> existente =
@@ -145,7 +173,7 @@ public class ServicioIncidencias {
         List<Incidencia> activas = repositorio.findByOrigenAndFinIsNull(OrigenIncidencia.DETECCION_PROPIA);
         for (Incidencia incidencia : activas) {
             int trenes = retrasadosPorLinea.getOrDefault(incidencia.getLinea(), 0);
-            if (trenes < MIN_TRENES_RETRASADOS) {
+            if (trenes < minTrenesRetrasados) {
                 incidencia.finalizar(ahora);
                 repositorio.save(incidencia);
             }
@@ -153,7 +181,7 @@ public class ServicioIncidencias {
     }
 
     /**
-     * Cuenta, para cada línea, cuántos trenes llevan MIN_RETRASO_SEGUNDOS o más de retraso.
+     * Cuenta, para cada línea, cuántos trenes llevan minRetrasoSegundos o más de retraso.
      * Lo necesitamos para decidir en qué líneas hay una incidencia por retraso.
      * El retraso de cada tren es el de su próxima parada con datos (getRetrasoViajeSegundos).
      * Los trenes cuya línea no se puede averiguar se ignoran.
@@ -161,7 +189,7 @@ public class ServicioIncidencias {
     private Map<String, Integer> contarTrenesRetrasadosPorLinea() {
         Map<String, Integer> contador = new HashMap<>();
         for (String tripId : red.getViajesConRetraso()) {
-            if (red.getRetrasoViajeSegundos(tripId) < MIN_RETRASO_SEGUNDOS) continue;
+            if (red.getRetrasoViajeSegundos(tripId) < minRetrasoSegundos) continue;
             String linea = lineaDeViaje(tripId);
             if (linea != null) contador.merge(linea, 1, Integer::sum);
         }
@@ -534,7 +562,7 @@ public class ServicioIncidencias {
     }
 
     /** Texto de la descripción de una incidencia por retraso; lo necesitamos para que el viajero sepa qué ocurre. */
-    private static String descripcionRetraso(int trenes) {
-        return trenes + " trenes acumulan un retraso de " + (MIN_RETRASO_SEGUNDOS / 60) + " minutos o más.";
+    private String descripcionRetraso(int trenes) {
+        return trenes + " trenes acumulan un retraso de " + (minRetrasoSegundos / 60) + " minutos o más.";
     }
 }

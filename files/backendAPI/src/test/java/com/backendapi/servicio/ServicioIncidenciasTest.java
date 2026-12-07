@@ -109,6 +109,22 @@ class ServicioIncidenciasTest {
         assertTrue(creada.getDescripcion().startsWith("3 trenes"));
     }
 
+    /** TT-017.7: con otros umbrales en la configuración (2 trenes, 5 minutos) se detecta con ellos. */
+    @Test
+    void umbralesDeLaConfiguracion_seUsanEnLaDeteccion() {
+        ServicioIncidencias configurado = new ServicioIncidencias(repositorio, declaraciones, red, 2, 300);
+        Map<String, List<RetrasoParada>> retrasos = new HashMap<>();
+        anadirTrenes(retrasos, "R_C3", 2, 300);
+        red.reemplazarRetrasos(retrasos);
+
+        configurado.detectarIncidenciasPorRetraso(AHORA);
+
+        Incidencia creada = incidenciaGuardada();
+        assertEquals("C3", creada.getLinea());
+        assertEquals("2 trenes acumulan un retraso de 5 minutos o más.", creada.getDescripcion());
+        assertThrows(IllegalArgumentException.class, () -> new ServicioIncidencias(repositorio, declaraciones, red, 0, 300));
+    }
+
     /** Solo 2 trenes retrasados en la línea: no llega al mínimo y no se crea nada. */
     @Test
     void soloDosTrenesRetrasados_noCreaIncidencia() {
