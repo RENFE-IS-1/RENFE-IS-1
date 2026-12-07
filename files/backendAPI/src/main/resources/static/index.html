@@ -5114,6 +5114,16 @@
             }
 
             const segundos = Math.max(0, Math.floor((Date.now() - ultimaSyncRtMs) / 1000));
+            // T-032.5: con más de 2 minutos el dato ya no es «en vivo»: el indicador pasa a ámbar
+            if (segundos > 120) {
+                badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-amber-500/25 text-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300/40';
+                punto.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
+                const minutos = Math.floor(segundos / 60);
+                texto.textContent = minutos < 60
+                    ? `Datos en vivo antiguos · hace ${minutos} min`
+                    : `Datos en vivo antiguos · hace más de ${Math.floor(minutos / 60)} h`;
+                return;
+            }
             badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-black/25 text-white px-2.5 py-0.5 rounded-full border border-white/15';
             punto.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
             texto.textContent = `En vivo · Actualizado hace ${segundos}s`;
