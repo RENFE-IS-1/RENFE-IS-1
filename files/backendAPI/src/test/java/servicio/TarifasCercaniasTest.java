@@ -14,6 +14,14 @@ class TarifasCercaniasTest {
 
     private final TarifasCercanias tarifas = TarifasCercanias.porDefecto();
 
+    /** T-034.6: los precios se leen de tarifas/precios_cercanias.csv y son los que había en el código. */
+    @Test
+    void preciosLeidosDelArchivo() {
+        assertArrayEquals(new double[] {0, 1.70, 1.70, 1.85, 2.60, 3.40, 4.05, 5.50}, TarifasCercanias.PRECIO_POR_ZONAS);
+        assertArrayEquals(new double[] {0, 1.00, 1.00, 1.15, 1.65, 2.15, 2.60, 3.45}, TarifasCercanias.PRECIO_BONOTREN_POR_ZONAS);
+        assertEquals(8.70, TarifasCercanias.PRECIO_ZONA_VERDE);
+    }
+
     // stop_id de las estaciones usadas (los mismos del GTFS de Renfe)
     private static final String SOL = "18101";              // zona 0
     private static final String ATOCHA = "18000";           // zona 0

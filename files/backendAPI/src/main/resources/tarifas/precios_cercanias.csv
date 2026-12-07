@@ -1,0 +1,13 @@
+# Precios de Cercanías Madrid por número de zonas (US-034 y US-027, tarea T-034.6).
+# Antes estaban escritos en TarifasCercanias.java; si Renfe cambia los precios, se corrigen solo aquí.
+# zonas = número de zonas del viaje (1 a 7); sencillo = billete sencillo; bonotren = precio por viaje del Bonotren (10 viajes).
+zonas,sencillo,bonotren
+1,1.70,1.00
+2,1.70,1.00
+3,1.85,1.15
+4,2.60,1.65
+5,3.40,2.15
+6,4.05,2.60
+7,5.50,3.45
+# Billete propio de la Zona Verde (C9): se suma si el viaje usa esa línea.
+zona_verde,8.70

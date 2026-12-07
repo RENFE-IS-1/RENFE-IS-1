@@ -13,14 +13,21 @@ import modelo.TipoTituloTransporte;
 
 public class TarifasCercanias {
 
+    /** Archivo con los precios (T-034.6): se leen de ahí para poder cambiarlos sin tocar el código. */
+    private static final String RECURSO_PRECIOS = "/tarifas/precios_cercanias.csv";
+
     /** Precio del billete sencillo según el número de zonas: índice 1 = 1 zona, ..., 7 = 7 zonas. */
-    static final double[] PRECIO_POR_ZONAS = {0, 1.70, 1.70, 1.85, 2.60, 3.40, 4.05, 5.50};
+    static final double[] PRECIO_POR_ZONAS = new double[8];
 
     /** Precio por viaje del Bonotren (10 viajes) según el número de zonas. */
-    static final double[] PRECIO_BONOTREN_POR_ZONAS = {0, 1.00, 1.00, 1.15, 1.65, 2.15, 2.60, 3.45};
+    static final double[] PRECIO_BONOTREN_POR_ZONAS = new double[8];
 
     /** Billete de la Zona Verde (C9), que se suma si el viaje usa esa línea. */
-    static final double PRECIO_ZONA_VERDE = 8.70;
+    static final double PRECIO_ZONA_VERDE;
+
+    static {
+        PRECIO_ZONA_VERDE = leerPrecios(PRECIO_POR_ZONAS, PRECIO_BONOTREN_POR_ZONAS);
+    }
 
     /** Línea que tiene tarifa propia de Zona Verde. */
     static final String LINEA_ZONA_VERDE = "C9";
@@ -160,6 +167,39 @@ public class TarifasCercanias {
     /** Nombre de la zona en la posición indicada (inversa de {@link #indiceZona}). */
     public static String zonaEn(int indice) {
         return ZONAS.get(indice);
+    }
+
+    /**
+     * Lee el CSV de precios del classpath y rellena las dos tablas; devuelve el precio de la Zona Verde.
+     * Si falta el archivo o algún precio, la app no arranca: es mejor eso que enseñar precios a 0 €.
+     */
+    private static double leerPrecios(double[] sencillo, double[] bonotren) {
+        Double zonaVerde = null;
+        boolean[] leido = new boolean[sencillo.length];
+        try (InputStream in = TarifasCercanias.class.getResourceAsStream(RECURSO_PRECIOS)) {
+            if (in == null) throw new IllegalStateException("No se encuentra " + RECURSO_PRECIOS);
+            BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            String linea;
+            while ((linea = br.readLine()) != null) {
+                if (linea.isBlank() || linea.startsWith("#") || linea.startsWith("zonas,")) continue;
+                String[] p = linea.split(",");
+                if ("zona_verde".equals(p[0].trim())) {
+                    zonaVerde = Double.parseDouble(p[1].trim());
+                    continue;
+                }
+                int zonas = Integer.parseInt(p[0].trim());
+                sencillo[zonas] = Double.parseDouble(p[1].trim());
+                bonotren[zonas] = Double.parseDouble(p[2].trim());
+                leido[zonas] = true;
+            }
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalStateException("Error leyendo " + RECURSO_PRECIOS + ": " + e.getMessage(), e);
+        }
+        for (int z = 1; z < leido.length; z++) {
+            if (!leido[z]) throw new IllegalStateException("Falta el precio de " + z + " zonas en " + RECURSO_PRECIOS);
+        }
+        if (zonaVerde == null) throw new IllegalStateException("Falta el precio de la Zona Verde en " + RECURSO_PRECIOS);
+        return zonaVerde;
     }
 
     /** Lee el CSV de zonas del classpath. */
