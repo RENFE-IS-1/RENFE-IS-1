@@ -17,6 +17,11 @@
         h1, h2, h3, .font-display { font-family: 'Plus Jakarta Sans', sans-serif; }
         .tabular-nums { font-variant-numeric: tabular-nums; }
         :where(button, a, input, select, [tabindex]):focus-visible { outline: 2px solid #8f0011; outline-offset: 2px; }
+        /* US-026: en la cabecera roja el borde del foco es blanco para que se vea */
+        .renfe-header :where(button, a):focus-visible { outline-color: #ffffff; }
+        .saltar-contenido { position: absolute; left: 8px; top: -60px; z-index: 60; padding: 8px 14px; border-radius: 8px; background: #ffffff; color: #8f0011; font-weight: 700; }
+        .saltar-contenido:focus { top: 8px; }
+        @media (prefers-reduced-motion: reduce) { .mapa-tren-pulso { animation: none; } .mapa-tren-marcador { transition: none !important; } }
 		html { scroll-behavior: smooth; }
         ::selection { background-color: #E2001A; color: #ffffff; }
         ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -57,19 +62,19 @@
             justify-content: center;
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
         }
-        .line-C1 { background-color: #75B6E0; }
-        .line-C2 { background-color: #00943D; }
+        .line-C1 { background-color: #75B6E0; color: #000000; }
+        .line-C2 { background-color: #00943D; color: #000000; }
         .line-C3 { background-color: #952585; }
         .line-C4, .line-C4a, .line-C4b { background-color: #2C2A86; }
         .line-C5 { background-color: #ECA328; color: #111827; }
         .line-C7 { background-color: #C0272D; }
-        .line-C8, .line-C8a, .line-C8b { background-color: #868584; }
+        .line-C8, .line-C8a, .line-C8b { background-color: #868584; color: #000000; }
         .line-C9 { background-color: #915419; }
         .line-C10 { background-color: #BCCF00; color: #111827; }
         .line-TRANS { background-color: #475569; }
 
         .tab-btn {
-            color: rgba(255, 255, 255, 0.85);
+            color: #ffffff;
             transition: all 0.18s ease;
         }
         .tab-btn:hover {
@@ -124,7 +129,7 @@
         .mapa-barra input[type=text] { width: 100%; font-size: 14px; padding: 7px 32px 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
         .mapa-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; color: #64748b; }
         .mapa-chip { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 2px solid var(--c, #64748b); background: var(--c, #64748b); color: var(--t, #fff); cursor: pointer; }
-        .mapa-chip[aria-pressed="false"] { background: #fff; color: #94a3b8; border-color: #cbd5e1; text-decoration: line-through; }
+        .mapa-chip[aria-pressed="false"] { background: #fff; color: #64748b; border-color: #cbd5e1; text-decoration: line-through; }
         .mapa-chip.todas { --c: #fff; --t: #334155; border-color: #cbd5e1; font-weight: 600; text-decoration: none; }
         .mapa-estado-trenes { font-size: 12px; color: #475569; }
         .mapa-estado-trenes[hidden] { display: none; }
@@ -182,6 +187,8 @@
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
+    <!-- US-026, criterio 2: con el teclado se puede saltar el menú -->
+    <a href="#contenido" class="saltar-contenido">Saltar al contenido</a>
 
     <!-- CABECERA RENFE CERCANÍAS MADRID -->
     <header class="renfe-header text-white shadow-lg border-b border-red-900/30">
@@ -204,7 +211,7 @@
                             <span id="texto-tiempo-real">Comprobando tiempo real...</span>
                         </span>
                     </div>
-                    <p class="text-xs text-red-100/90 mt-1 font-medium">Red de Movilidad Ferroviaria · Horarios y Tiempo Real</p>
+                    <p class="text-xs text-white mt-1 font-medium">Red de Movilidad Ferroviaria · Horarios y Tiempo Real</p>
                 </div>
             </div>
 
@@ -255,7 +262,7 @@
         </div>
     </div>
 
-    <main class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
+    <main id="contenido" tabindex="-1" class="max-w-6xl mx-auto px-4 py-8 flex-1 w-full">
         <!-- PESTAÑA RUTAS -->
         <div id="sec-rutas" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <section class="lg:col-span-4 space-y-5">
@@ -328,7 +335,7 @@
 
                         <!-- Accesos rápidos -->
                         <div class="pt-1">
-                            <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Nodos frecuentes</span>
+                            <span class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Nodos frecuentes</span>
                             <div class="flex flex-wrap gap-1.5">
                                 <button type="button" onclick="rellenarNodoRapido('Atocha')" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-[#E2001A] text-slate-600 transition">Atocha</button>
                                 <button type="button" onclick="rellenarNodoRapido('Sol')" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-[#E2001A] text-slate-600 transition">Sol</button>
@@ -375,12 +382,12 @@
                     </div>
                 </div>
                 <div id="resultsRutas" class="space-y-4" aria-live="polite" aria-atomic="false">
-                    <div class="card-surface rounded-2xl p-12 text-center text-slate-400">
+                    <div class="card-surface rounded-2xl p-12 text-center text-slate-500">
                         <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-300 flex items-center justify-center mx-auto mb-4 text-2xl">
                             <i class="fa-solid fa-train-subway"></i>
                         </div>
                         <p class="text-sm font-semibold text-slate-600">¿A dónde viajas hoy?</p>
-                        <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">Selecciona origen y destino para comparar horarios reales, duración, tarifas y transbordos.</p>
+                        <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Selecciona origen y destino para comparar horarios reales, duración, tarifas y transbordos.</p>
                     </div>
                 </div>
             </section>
@@ -434,12 +441,12 @@
 
             <section class="lg:col-span-8">
                 <div id="resultsLlegadas" class="space-y-3" aria-live="polite" aria-atomic="false">
-                    <div class="card-surface rounded-2xl p-12 text-center text-slate-400">
+                    <div class="card-surface rounded-2xl p-12 text-center text-slate-500">
                         <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-300 flex items-center justify-center mx-auto mb-4 text-2xl">
                             <i class="fa-solid fa-tv"></i>
                         </div>
                         <p class="text-sm font-semibold text-slate-600">Teleindicador en tiempo real</p>
-                        <p class="text-xs text-slate-400 mt-1">Consulta los próximos pasos de trenes y demoras estimadas en cualquier estación de la red.</p>
+                        <p class="text-xs text-slate-500 mt-1">Consulta los próximos pasos de trenes y demoras estimadas en cualquier estación de la red.</p>
                     </div>
                 </div>
             </section>
@@ -449,7 +456,7 @@
         <div id="sec-estaciones" class="hidden space-y-6">
             <div class="card-surface rounded-2xl p-5 flex flex-col md:flex-row justify-between items-center gap-4">
                 <div class="w-full md:w-1/2 relative">
-                    <i class="fa-solid fa-search absolute left-4 top-3.5 text-slate-400"></i>
+                    <i class="fa-solid fa-search absolute left-4 top-3.5 text-slate-500"></i>
                     <input type="text" id="buscarEstacionTexto" aria-label="Filtrar estaciones por nombre o código" onkeyup="filtrarDirectorioEstaciones()" placeholder="Filtrar estación por nombre o código..."
                         class="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]">
                 </div>
@@ -488,12 +495,12 @@
                 </div>
                <div class="flex flex-wrap items-center gap-2 mb-3">
                     <span class="text-xs font-semibold text-slate-500 mr-1">Capas en vivo:</span>
-                    <button type="button" id="btnToggleTrenes" data-activo="true" onclick="alternarFiltroTrenes('trenes')"
-                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-emerald-600 text-white shadow-sm">
+                    <button type="button" id="btnToggleTrenes" data-activo="true" aria-pressed="true" onclick="alternarFiltroTrenes('trenes')"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-emerald-700 text-white shadow-sm">
                         <span class="w-2 h-2 rounded-full bg-white"></span>
                         <span>Trenes en vivo</span>
                     </button>
-                    <button type="button" id="btnToggleRetrasos" data-activo="true" onclick="alternarFiltroTrenes('retrasos')"
+                    <button type="button" id="btnToggleRetrasos" data-activo="true" aria-pressed="true" onclick="alternarFiltroTrenes('retrasos')"
                             class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-[#E2001A] text-white shadow-sm">
                         <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
                         <span>Destacar retrasos</span>
@@ -514,7 +521,7 @@
                         <div id="mapaFicha" class="mapa-ficha" role="region" aria-label="Estación seleccionada" hidden></div>
                     </div>
                 </div>
-                <p class="mt-2.5 text-xs text-slate-400">Arrastra para mover el mapa. Amplía con los botones, con doble clic, con Ctrl + rueda del ratón o pellizcando en pantallas táctiles.</p>
+                <p class="mt-2.5 text-xs text-slate-500">Arrastra para mover el mapa. Amplía con los botones, con doble clic, con Ctrl + rueda del ratón o pellizcando en pantallas táctiles.</p>
                 <div id="mapaSelectorLineas" class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Seleccionar línea de Cercanías"></div>
             </div>
 
@@ -681,7 +688,7 @@
                     </form>
                 </section>
                 <section id="resultadoImpacto" class="lg:col-span-8 space-y-4 min-w-0" aria-live="polite">
-                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-500">
                         <i class="fa-solid fa-chart-line text-3xl mb-2"></i>
                         <p>Elige un periodo y pulsa «Analizar».</p>
                     </div>
@@ -745,7 +752,7 @@
                     <p id="mensajeZonasAnalisis" class="hidden text-xs font-semibold text-red-700" role="alert"></p>
                 </section>
                 <section id="resultadoZonas" class="lg:col-span-8 space-y-4 min-w-0" aria-live="polite">
-                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-500">
                         <i class="fa-solid fa-map-location-dot text-3xl mb-2"></i>
                         <p>Añade una o varias zonas y pulsa «Analizar zonas».</p>
                     </div>
@@ -819,7 +826,7 @@
                     </form>
                 </section>
                 <section id="resultadoComparacion" class="lg:col-span-8 space-y-4 min-w-0" aria-live="polite">
-                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-400">
+                    <div class="card-surface rounded-2xl p-8 text-center text-sm text-slate-500">
                         <i class="fa-solid fa-code-compare text-3xl mb-2"></i>
                         <p>Selecciona dos periodos y pulsa «Comparar periodos».</p>
                     </div>
@@ -848,7 +855,7 @@
     <div id="modalIncidencia" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
          onclick="if (event.target === this) cerrarDetalleIncidencia()">
         <div role="dialog" aria-modal="true" aria-labelledby="tituloDetalleIncidencia" class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100 p-6 relative">
-            <button type="button" onclick="cerrarDetalleIncidencia()" aria-label="Cerrar el detalle de la incidencia" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 text-xl font-bold flex items-center justify-center">&times;</button>
+            <button type="button" onclick="cerrarDetalleIncidencia()" aria-label="Cerrar el detalle de la incidencia" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xl font-bold flex items-center justify-center">&times;</button>
             <div id="contenidoDetalleIncidencia"></div>
             <button type="button" id="btnVolverDetalleIncidencia" onclick="cerrarDetalleIncidencia()"
                 class="mt-5 w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-xl text-sm transition flex items-center justify-center gap-2">
@@ -859,7 +866,7 @@
 
     <div id="modalUsuario" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
         <div role="dialog" aria-modal="true" aria-labelledby="tituloModalUsuario" class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-100 p-6 relative">
-            <button type="button" onclick="cerrarModalUsuario()" aria-label="Cerrar ventana de usuario" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 text-xl font-bold flex items-center justify-center">&times;</button>
+            <button type="button" onclick="cerrarModalUsuario()" aria-label="Cerrar ventana de usuario" class="absolute top-4 right-4 w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-700 text-xl font-bold flex items-center justify-center">&times;</button>
 
             <!-- VISTA 1: NO AUTENTICADO (LOGIN / REGISTRO US-013) -->
             <div id="vistaAuthModal" class="space-y-4">
@@ -933,7 +940,7 @@
                 <div class="border-b border-slate-100 pb-4 flex items-center gap-3.5">
                     <div id="perfilAvatarGrande" class="w-12 h-12 rounded-2xl renfe-red text-white font-extrabold text-lg flex items-center justify-center shadow-md shrink-0"></div>
                     <div>
-                        <span id="perfilRolBadge" class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-red-100 text-[#E2001A]">VIAJERO</span>
+                        <span id="perfilRolBadge" class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-red-100 text-red-800">VIAJERO</span>
                         <h2 id="perfilNombre" class="text-lg font-bold text-slate-800 mt-0.5"></h2>
                         <p id="perfilEmail" class="text-xs text-slate-500"></p>
                     </div>
@@ -1278,22 +1285,33 @@
             }
         });
 
+        /** US-026, criterio 2: con Tab y Shift+Tab el foco no sale de la ventana abierta. */
+        function retenerFoco(modal, evento) {
+            const controles = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+                .filter(control => control.getClientRects().length > 0);
+            if (!controles.length) return;
+            const primero = controles[0], ultimo = controles[controles.length - 1];
+            const fuera = !modal.contains(document.activeElement);
+            if (evento.shiftKey && (fuera || document.activeElement === primero)) {
+                evento.preventDefault(); ultimo.focus();
+            } else if (!evento.shiftKey && (fuera || document.activeElement === ultimo)) {
+                evento.preventDefault(); primero.focus();
+            }
+        }
+
         document.addEventListener('keydown', evento => {
+            const modalIncidencia = document.getElementById('modalIncidencia');
+            if (!modalIncidencia.classList.contains('hidden')) {
+                if (evento.key === 'Tab') retenerFoco(modalIncidencia, evento);
+                return;
+            }
             const modal = document.getElementById('modalUsuario');
             if (modal.classList.contains('hidden')) return;
             if (evento.key === 'Escape') {
                 evento.preventDefault();
                 cerrarModalUsuario();
             } else if (evento.key === 'Tab') {
-                const controles = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
-                    .filter(control => control.getClientRects().length > 0);
-                if (!controles.length) return;
-                const primero = controles[0], ultimo = controles[controles.length - 1];
-                if (evento.shiftKey && document.activeElement === primero) {
-                    evento.preventDefault(); ultimo.focus();
-                } else if (!evento.shiftKey && document.activeElement === ultimo) {
-                    evento.preventDefault(); primero.focus();
-                }
+                retenerFoco(modal, evento);
             }
         });
 
@@ -1395,7 +1413,7 @@
 
             const contFav = document.getElementById('listaFavoritasPerfil');
             if (sesionUsuario.favoritas.length === 0) {
-                contFav.innerHTML = '<p class="text-slate-400 italic">No tienes estaciones favoritas guardadas.</p>';
+                contFav.innerHTML = '<p class="text-slate-500 italic">No tienes estaciones favoritas guardadas.</p>';
             } else {
                 contFav.innerHTML = sesionUsuario.favoritas.map(f => `
                     <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100">
@@ -1414,7 +1432,7 @@
 
             const contRut = document.getElementById('listaRutasPerfil');
             if (sesionUsuario.rutas.length === 0) {
-                contRut.innerHTML = '<p class="text-slate-400 italic">No tienes rutas guardadas todavía.</p>';
+                contRut.innerHTML = '<p class="text-slate-500 italic">No tienes rutas guardadas todavía.</p>';
             } else {
                 contRut.innerHTML = sesionUsuario.rutas.map(r => `
                     <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100 gap-2">
@@ -1453,7 +1471,7 @@
             if (!resumen) return;
 
             if (!t.configurado) {
-                resumen.innerHTML = '<span class="text-slate-400 italic">No tienes ninguna tarjeta ni título guardado. Configúralo para comprobar si tus rutas están cubiertas.</span>';
+                resumen.innerHTML = '<span class="text-slate-500 italic">No tienes ninguna tarjeta ni título guardado. Configúralo para comprobar si tus rutas están cubiertas.</span>';
                 btnEliminar?.classList.add('hidden');
             } else {
                 const ambito = t.zonaValidez ? `Zona ${escaparHtml(t.zonaValidez)}`
@@ -1570,7 +1588,7 @@
             const suscritas = estado.lineas || [];
 
             document.getElementById('resumenLineasFrecuentes').innerHTML = suscritas.length === 0
-                ? '<span class="text-slate-400 italic">No tienes líneas frecuentes. Elige las que usas para ver solo sus incidencias.</span>'
+                ? '<span class="text-slate-500 italic">No tienes líneas frecuentes. Elige las que usas para ver solo sus incidencias.</span>'
                 : `Suscrito a <strong>${suscritas.map(escaparHtml).join(', ')}</strong> · Avisos
                    <strong class="${estado.avisosActivos ? 'text-emerald-700' : 'text-slate-500'}">${estado.avisosActivos ? 'activos' : 'desactivados'}</strong>`;
 
@@ -1581,8 +1599,8 @@
                         <input type="checkbox" value="${l}" ${marcada ? 'checked' : ''} class="peer sr-only casilla-linea-frecuente">
                         <span class="inline-block px-2.5 py-1 rounded-full border text-xs font-bold transition
                                      border-slate-300 text-slate-600 bg-white
-                                     peer-checked:text-white peer-checked:border-transparent peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400"
-                              style="${marcada ? `background:${colorDeLinea(l)};` : ''}"
+                                     peer-checked:border-transparent peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400"
+                              style="${marcada ? `background:${colorDeLinea(l)};color:${textoSobreColor(colorDeLinea(l))};` : ''}"
                               data-color="${colorDeLinea(l)}">${l}</span>
                     </label>`;
             }).join('');
@@ -1591,6 +1609,7 @@
                 casilla.addEventListener('change', () => {
                     const chip = casilla.nextElementSibling;
                     chip.style.background = casilla.checked ? chip.dataset.color : '';
+                    chip.style.color = casilla.checked ? textoSobreColor(chip.dataset.color) : '';
                 });
             });
 
@@ -1611,7 +1630,7 @@
                               Puedo retirarlo cuando quiera desactivando los avisos.</span>
                     </label>
                     <button type="button" onclick="cambiarAvisosLineas(true)"
-                        class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                        class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition">
                         <i class="fa-solid fa-bell mr-1"></i>Activar avisos
                     </button>`;
             }
@@ -1941,7 +1960,7 @@
                     nombre.className = 'block font-semibold';
                     nombre.textContent = estacion.nombre;
                     const tipo = document.createElement('span');
-                    tipo.className = 'block text-[11px] text-slate-400';
+                    tipo.className = 'block text-[11px] text-slate-500';
                     tipo.textContent = 'Estación de Cercanías';
                     opcion.append(nombre, tipo);
                     opcion.addEventListener('pointerdown', evento => evento.preventDefault());
@@ -2145,15 +2164,15 @@
                             <div class="flex flex-wrap justify-between items-center gap-3 pt-1">
                                 <div class="flex items-center flex-wrap gap-1">${lineasBadges}${htmlVentajasRuta(r)}${htmlEstadoDatosRuta(r)}${avisoFechaPasada}</div>
                                 <div class="flex items-center flex-wrap gap-5 text-right tabular-nums">
-                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
-                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">${etiquetaPrecio}</span><p class="font-extrabold text-emerald-600 text-sm" title="Precio orientativo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
-                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">Cambios</span><p class="font-extrabold text-slate-800 text-sm">${transbordos}</p></div>
-                                    <div><span class="text-[10px] font-bold text-slate-400 uppercase block">A pie</span><p class="font-extrabold text-slate-800 text-sm">${minutosAPie} min</p></div>
+                                    <div><span class="text-[10px] font-bold text-slate-500 uppercase block">Duración</span><p class="font-extrabold text-slate-800 text-sm">${duracion} min</p></div>
+                                    <div><span class="text-[10px] font-bold text-slate-500 uppercase block">${etiquetaPrecio}</span><p class="font-extrabold text-emerald-700 text-sm" title="Precio orientativo de Cercanías según las zonas del viaje">${precio}</p>${detallePrecio ? `<span class="text-[10px] text-slate-500">${detallePrecio}</span>` : ''}</div>
+                                    <div><span class="text-[10px] font-bold text-slate-500 uppercase block">Cambios</span><p class="font-extrabold text-slate-800 text-sm">${transbordos}</p></div>
+                                    <div><span class="text-[10px] font-bold text-slate-500 uppercase block">A pie</span><p class="font-extrabold text-slate-800 text-sm">${minutosAPie} min</p></div>
                                 </div>
                             </div>
                             <div class="bg-slate-50/90 border border-slate-100 rounded-xl p-4 flex justify-between items-center tabular-nums">
                                 <div>
-                                    <span class="text-[11px] text-slate-400 font-semibold uppercase block">Salida</span>
+                                    <span class="text-[11px] text-slate-500 font-semibold uppercase block">Salida</span>
                                     <span class="text-lg font-extrabold text-slate-800">${hSalida}</span>
                                 </div>
                                 <div class="flex-1 mx-4 flex items-center gap-2">
@@ -2164,7 +2183,7 @@
                                     <span class="w-2 h-2 rounded-full bg-[#E2001A]"></span>
                                 </div>
                                 <div class="text-right">
-                                <span class="text-[11px] text-slate-400 font-semibold uppercase block">Llegada</span>
+                                <span class="text-[11px] text-slate-500 font-semibold uppercase block">Llegada</span>
                                 <span class="text-lg font-extrabold text-slate-800">${hLlegada}</span>
                             </div>
                         </div>
@@ -2179,7 +2198,7 @@
                         ${evaluarCoberturaTituloUsuario(r)}
                         <div id="avisos-ruta-${idx}"></div>
                         <div class="border-t border-slate-100 pt-3 space-y-2">
-                                <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Desglose del recorrido <span class="normal-case font-medium tracking-normal">· pulsa un tramo para ver sus paradas</span></p>
+                                <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Desglose del recorrido <span class="normal-case font-medium tracking-normal">· pulsa un tramo para ver sus paradas</span></p>
                                 ${renderTramosDetalle(r.tramos, r.ultimaActualizacionTiempoReal)}
                             </div>
                         </div>
@@ -2302,7 +2321,7 @@
                     <span class="tabular-nums font-semibold text-slate-500 w-10 shrink-0">${horaDeTramo(p.hora)}</span>
                     <span class="flex-1 min-w-0">
                         <span class="text-slate-700 ${p.tipo ? 'font-bold' : ''} break-words">${escaparHtml(p.nombre || p.id || '')}</span>
-                        ${p.tipo ? `<span class="block text-[10px] uppercase font-bold text-slate-400">${p.tipo}</span>` : ''}
+                        ${p.tipo ? `<span class="block text-[10px] uppercase font-bold text-slate-500">${p.tipo}</span>` : ''}
                     </span>
                     ${p.id ? `<button type="button" data-estacion-ruta="${escaparHtml(p.id)}" class="shrink-0 text-[11px] font-semibold text-[#E2001A] hover:underline focus-visible:outline-2 focus-visible:outline-[#E2001A] rounded">Ver en el mapa</button>` : ''}
                 </li>`).join('')}
@@ -2336,7 +2355,7 @@
                         <div class="flex flex-wrap items-center gap-2 text-slate-500 font-semibold tabular-nums">
                             ${etiqueta}
                             <span>${horaDeTramo(t.fechaHoraSalida, t.horaSalida)} - ${horaDeTramo(t.fechaHoraLlegada, t.horaLlegada)} (${t.duracionMinutos || 0} min)</span>
-                            <span class="text-[11px] text-slate-400">${textoParadas}</span>
+                            <span class="text-[11px] text-slate-500">${textoParadas}</span>
                             <i class="fa-solid fa-chevron-down text-[10px] chevron-tramo" aria-hidden="true"></i>
                         </div>
                     </summary>
@@ -2635,9 +2654,9 @@
 
         // Etiqueta de color de una línea (C1, C4a…), con el color del mapa.
         function chipLineaDetalle(linea, extra = '') {
-            const oscuro = ['C5', 'C10'].includes(lineaDelMapa(linea));
+            const color = colorDeLinea(lineaDelMapa(linea));
             return `<span class="inline-flex items-center justify-center text-xs font-extrabold px-2.5 py-1 rounded-lg min-w-[40px] ${extra}"
-                style="background:${colorDeLinea(lineaDelMapa(linea))};color:${oscuro ? '#111827' : '#fff'}">${escaparHtml(linea)}</span>`;
+                style="background:${color};color:${textoSobreColor(color)}">${escaparHtml(linea)}</span>`;
         }
 
         // Construye todo el panel de la estación: cabecera con acciones, hora de los datos,
@@ -2656,12 +2675,12 @@
             const nombre = escaparHtml(d.nombre);
             const lineas = d.lineas.length
                 ? d.lineas.map(l => chipLineaDetalle(l)).join('')
-                : '<span class="text-xs text-slate-400">Sin líneas en los horarios cargados</span>';
+                : '<span class="text-xs text-slate-300">Sin líneas en los horarios cargados</span>';
             const botonClaro = 'text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-xl text-white font-bold transition border border-white/10';
             return `<div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white rounded-2xl p-5 mb-4 shadow-lg border border-slate-700/80">
                 <div class="flex flex-wrap justify-between items-start gap-3">
                     <div class="min-w-0">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Estación · código ${id}</p>
+                        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Estación · código ${id}</p>
                         <h3 class="font-extrabold text-xl text-amber-400 mt-0.5">${nombre}</h3>
                         <p class="text-xs text-slate-300 mt-1 tabular-nums"><i class="fa-solid fa-location-dot mr-1"></i>${Number(d.latitud).toFixed(5)}, ${Number(d.longitud).toFixed(5)}</p>
                     </div>
@@ -2669,7 +2688,7 @@
                         ${fav ? '<i class="fa-solid fa-star text-amber-400 mr-1"></i>En favoritas' : '<i class="fa-regular fa-star mr-1"></i>Guardar favorita'}
                     </button>
                 </div>
-                <div class="flex flex-wrap gap-1.5 mt-3" aria-label="Líneas que paran en la estación">${lineas}</div>
+                <div class="flex flex-wrap gap-1.5 mt-3" role="group" aria-label="Líneas que paran en la estación">${lineas}</div>
                 <div class="flex flex-wrap gap-2 mt-4">
                     <button type="button" onclick="abrirEstacionEnMapa('${id}')" class="${botonClaro}"><i class="fa-solid fa-map-location-dot mr-1"></i>Ver en el mapa</button>
                     <button type="button" onclick="usarEstacionEnRuta('origen', '${nombre}')" class="${botonClaro}"><i class="fa-solid fa-route mr-1"></i>Ruta desde aquí</button>
@@ -2685,8 +2704,8 @@
             const consultado = `Consultado a las ${horaCortaDetalle(d.consultadoEn, true)}`;
             const tiempoReal = d.tiempoRealActivo && d.ultimaActualizacionTiempoReal
                 ? `<span class="text-emerald-700"><i class="fa-solid fa-tower-broadcast mr-1"></i>Tiempo real de Renfe actualizado a las ${horaCortaDetalle(d.ultimaActualizacionTiempoReal, true)}</span>`
-                : '<span class="text-amber-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Sin datos en tiempo real ahora mismo: se muestran los horarios previstos</span>';
-            return `<p class="text-xs text-slate-500 px-1 mb-4 flex flex-wrap gap-x-3 gap-y-1"><span><i class="fa-regular fa-clock mr-1"></i>${consultado}</span>${tiempoReal}</p>`;
+                : '<span class="text-amber-800"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Sin datos en tiempo real ahora mismo: se muestran los horarios previstos</span>';
+            return `<p class="text-xs text-slate-600 px-1 mb-4 flex flex-wrap gap-x-3 gap-y-1"><span><i class="fa-regular fa-clock mr-1"></i>${consultado}</span>${tiempoReal}</p>`;
         }
 
         // Incidencias de las líneas de la estación, en un bloque aparte (criterio 5).
@@ -2758,7 +2777,7 @@
                     <ul class="divide-y divide-slate-100">${lista.map(htmlFilaLlegada).join('')}</ul>
                 </section>`).join('');
             return `<div class="space-y-3">${tarjetas}</div>
-                <p class="text-[11px] text-slate-400 mt-3 px-1"><i class="fa-solid fa-tower-broadcast mr-1"></i>Tiempo real: Renfe ha enviado datos de ese tren.
+                <p class="text-[11px] text-slate-600 mt-3 px-1"><i class="fa-solid fa-tower-broadcast mr-1"></i>Tiempo real: Renfe ha enviado datos de ese tren.
                 <i class="fa-regular fa-calendar ml-2 mr-1"></i>Horario previsto: no hay datos en vivo y se muestra la hora del horario.</p>`;
         }
 
@@ -2776,11 +2795,11 @@
                 estado = '<span class="bg-emerald-100 text-emerald-700 text-xs font-extrabold px-2.5 py-1 rounded-full">En hora</span>';
             }
             const horas = l.retrasoMinutos > 0
-                ? `<span class="line-through text-slate-400 mr-1">${prevista}</span><strong class="text-red-700">${estimada}</strong>`
+                ? `<span class="line-through text-slate-500 mr-1">${prevista}</span><strong class="text-red-700">${estimada}</strong>`
                 : `<strong class="text-slate-800">${prevista}</strong>`;
             return `<li class="flex items-center justify-between gap-3 px-4 py-3">
                 <div class="min-w-0">
-                    <p class="font-bold text-slate-800 text-sm truncate"><i class="fa-solid fa-arrow-right text-[10px] text-slate-400 mr-1.5"></i>${escaparHtml(l.destino || 'Fin de trayecto')}</p>
+                    <p class="font-bold text-slate-800 text-sm truncate"><i class="fa-solid fa-arrow-right text-[10px] text-slate-500 mr-1.5"></i>${escaparHtml(l.destino || 'Fin de trayecto')}</p>
                     <div class="mt-1">${fuente}</div>
                 </div>
                 <div class="text-right flex flex-col items-end gap-1 shrink-0">
@@ -2847,7 +2866,7 @@
 
         async function cargarTodasEstaciones() {
             const container = document.getElementById('resultsEstaciones');
-            container.innerHTML = '<div class="col-span-full text-center py-12 text-slate-400"><i class="fa-solid fa-spinner fa-spin text-3xl text-[#E2001A] mb-2"></i><p class="text-sm font-medium">Cargando estaciones de la red...</p></div>';
+            container.innerHTML = '<div class="col-span-full text-center py-12 text-slate-500"><i class="fa-solid fa-spinner fa-spin text-3xl text-[#E2001A] mb-2"></i><p class="text-sm font-medium">Cargando estaciones de la red...</p></div>';
 
             try {
                 const res = await fetch('/api/estaciones');
@@ -2874,10 +2893,10 @@
                                         class="text-base transition ${fav ? 'text-amber-400 scale-110' : 'text-slate-300 hover:text-amber-400'}" title="Marcar favorita">
                                         <i class="fa-${fav ? 'solid' : 'regular'} fa-star"></i>
                                     </button>
-                                    <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-md font-mono font-bold">ID ${e.id}</span>
+                                    <span class="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-mono font-bold">ID ${e.id}</span>
                                 </div>
                             </div>
-                            <p class="text-[11px] text-slate-400 mt-1.5 tabular-nums">Lat ${e.latitud.toFixed(4)} · Lon ${e.longitud.toFixed(4)}</p>
+                            <p class="text-[11px] text-slate-500 mt-1.5 tabular-nums">Lat ${e.latitud.toFixed(4)} · Lon ${e.longitud.toFixed(4)}</p>
                         </div>
                         <div class="mt-3 pt-2.5 border-t border-slate-100 flex justify-between items-center">
                             <button onclick="seleccionarEstacionYConsultar('${escaparHtml(e.nombre)}', '${escaparHtml(e.id)}')" class="text-xs text-[#E2001A] font-bold hover:underline flex items-center gap-1">
@@ -2962,7 +2981,7 @@
                 boton.dataset.lineaSelector = linea;
                 boton.textContent = linea;
                 boton.style.backgroundColor = data.color;
-                boton.style.color = ['C5', 'C10'].includes(linea) ? '#111827' : '#ffffff';
+                boton.style.color = textoSobreColor(data.color);
                 boton.title = `Abrir el recorrido de ${linea}`;
                 boton.addEventListener('mouseenter', () => resaltarLineaMapa(linea));
                 boton.addEventListener('mouseleave', limpiarResaltadoMapa);
@@ -3008,6 +3027,12 @@
         const SVG_NS = 'http://www.w3.org/2000/svg';
         const sinTildes = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
         const colorDeLinea = linea => linea === 'CIVIS' ? COLOR_CIVIS : (mapaLineas[linea]?.color || '#64748b');
+        /** US-026, criterio 4: texto negro o blanco, el que más contraste tenga sobre ese color (siempre 4,5:1 o más). */
+        function textoSobreColor(color) {
+            const [rojo, verde, azul] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
+                .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * rojo + 0.7152 * verde + 0.0722 * azul > 0.179 ? '#000000' : '#ffffff';
+        }
         const lineaDelMapa = linea => (linea || '').replace(/^(C\d+)[a-z]$/, '$1');
 
         function iniciarMapaInteractivo(svg) {
@@ -3213,7 +3238,7 @@
                 const chip = document.createElement('span');
                 chip.textContent = linea;
                 chip.style.backgroundColor = colorDeLinea(linea);
-                if (['C5', 'C10'].includes(linea)) chip.style.color = '#111827';
+                chip.style.color = textoSobreColor(colorDeLinea(linea));
                 lineas.appendChild(chip);
             });
             ficha.querySelector('.mapa-ficha-cerrar').addEventListener('click', cerrarFichaEstacion);
@@ -3270,7 +3295,7 @@
                 chip.dataset.filtroLinea = linea;
                 chip.textContent = linea;
                 chip.style.setProperty('--c', colorDeLinea(linea));
-                if (['C5', 'C10'].includes(linea)) chip.style.setProperty('--t', '#111827');
+                chip.style.setProperty('--t', textoSobreColor(colorDeLinea(linea)));
                 chip.setAttribute('aria-pressed', 'true');
                 chip.title = `Mostrar u ocultar la ${linea}`;
                 chip.addEventListener('click', () => {
@@ -3345,10 +3370,11 @@
             if (!btn) return;
             const activo = btn.dataset.activo !== 'true';
             btn.dataset.activo = String(activo);
+            btn.setAttribute('aria-pressed', String(activo));
 
             if (tipo === 'trenes') {
                 btn.className = activo
-                    ? 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-emerald-600 text-white shadow-sm'
+                    ? 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-emerald-700 text-white shadow-sm'
                     : 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer bg-white text-slate-500 border border-slate-300 hover:bg-slate-50';
             } else {
                 btn.className = activo
@@ -3371,6 +3397,8 @@
             const v = mapaVista;
             if (!v.svg) return 0;
             const capa = v.svg.querySelector('#mapa-capa-trenes');
+            // US-026, criterio 2: si el foco del teclado estaba en un tren, se le devuelve después de redibujarlos
+            const trenConFoco = capa.contains(document.activeElement) ? document.activeElement.dataset.tren : null;
             capa.innerHTML = '';
             let situados = 0;
 
@@ -3382,7 +3410,6 @@
 
                 const linea = lineaDelMapa(tren.linea);
                 const color = colorDeLinea(linea);
-                const textoOscuro = ['C5', 'C10'].includes(linea);
                 const g = document.createElementNS(SVG_NS, 'g');
                 g.setAttribute('class', 'mapa-tren-marcador');
                 g.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
@@ -3410,10 +3437,10 @@
                     ? `<circle cx="0" cy="0" r="8.5" fill="rgba(226, 0, 26, 0.35)" stroke="#E2001A" stroke-width="2" class="mapa-tren-pulso"/>`
                     : '';
 
-                const colorFondo = tieneRetraso ? color : '#16a34a';
+                const colorFondo = tieneRetraso ? color : '#15803d';
                 const colorBorde = tieneRetraso ? '#E2001A' : '#ffffff';
-                const colorTexto = (tieneRetraso && ['C5', 'C10'].includes(linea)) ? '#111827' : '#ffffff';
-                const textoLineaOriginal = ['C5', 'C10'].includes(linea) ? '#111827' : '#ffffff';
+                const colorTexto = textoSobreColor(colorFondo);
+                const textoLineaOriginal = textoSobreColor(color);
 
                 const etiqueta = linea
                     ? `<rect class="mapa-tren-cuerpo" style="--color-linea: ${color};" data-retraso="${tieneRetraso}" x="-11" y="-7.5" width="22" height="15" rx="7.5" fill="${colorFondo}" stroke="${colorBorde}" stroke-width="1.8"/>` +
@@ -3426,6 +3453,7 @@
                 situados++;
             });
 
+            if (trenConFoco) [...capa.children].find(g => g.dataset.tren === trenConFoco)?.focus({ preventScroll: true });
             aplicarFiltrosVisualesTrenes();
 
             capa.classList.toggle('mapa-trenes-obsoletos', !!estado?.obsoleto);
@@ -3487,7 +3515,7 @@
                 const chip = document.createElement('span');
                 chip.textContent = linea;
                 chip.style.background = colorDeLinea(linea);
-                if (['C5', 'C10'].includes(linea)) chip.style.color = '#111827';
+                chip.style.color = textoSobreColor(colorDeLinea(linea));
                 ficha.querySelector('.mapa-ficha-lineas').appendChild(chip);
             }
             ficha.querySelector('.mapa-ficha-cerrar').addEventListener('click', cerrarFichaEstacion);
@@ -3684,7 +3712,7 @@
                 if (datos.lineas.length === 0) {
                     titulo.textContent = 'En tus líneas';
                     lista.innerHTML = `<div class="text-sm text-slate-600 flex flex-wrap items-center gap-3">
-                        <i class="fa-solid fa-circle-info text-slate-400"></i>
+                        <i class="fa-solid fa-circle-info text-slate-500"></i>
                         <span class="flex-1 min-w-0">Elige tus líneas frecuentes para ver aquí solo las incidencias que te afectan.</span>
                         <button type="button" onclick="abrirModalUsuario()" class="text-xs bg-[#E2001A] hover:bg-[#B80015] text-white px-3 py-1.5 rounded-lg font-bold">Elegir líneas</button>
                     </div>`;
@@ -3818,7 +3846,7 @@
             const aviso = document.getElementById('avisoDatosIncidencias');
             if (aviso) {
                 aviso.className = estadoDatosIncidencias.datosActuales
-                    ? 'text-[11px] text-slate-500 px-1'
+                    ? 'text-[11px] text-slate-600 px-1'
                     : 'rounded-2xl p-4 bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-start gap-2';
                 aviso.innerHTML = estadoDatosIncidencias.datosActuales
                     ? `<i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i>${escaparHtml(estadoDatosIncidencias.mensaje)}`
@@ -3847,7 +3875,7 @@
             const titulo = tituloIncidencia(i);
             const estado = i.activa
                 ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Activa</span>'
-                : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Finalizada</span>';
+                : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Finalizada</span>';
             const confianza = i.nivelConfianza
                 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${CLASES_CONFIANZA[i.nivelConfianza] || ''}">
                        Confianza ${escaparHtml(i.nivelConfianza.toLowerCase())} · ${i.numeroDeclarantes} viajero(s)</span>`
@@ -3857,9 +3885,9 @@
                 ? `<button type="button" onclick="cerrarIncidenciaDeclarada(${Number(i.id)})" class="text-xs bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg font-bold transition">
                        <i class="fa-solid fa-check mr-1"></i>Cerrar</button>`
                 : '';
-            return `<article class="card-surface rounded-2xl p-5 border-l-4 ${i.activa ? '' : 'opacity-70'}" style="border-left-color:${color}">
+            return `<article class="card-surface rounded-2xl p-5 border-l-4" style="border-left-color:${color}">
                 <div class="flex flex-wrap items-center gap-2 mb-2">
-                    <span class="text-xs font-extrabold text-white px-2 py-0.5 rounded-md" style="background:${color}">${escaparHtml(i.linea)}</span>
+                    <span class="text-xs font-extrabold px-2 py-0.5 rounded-md" style="background:${color};color:${textoSobreColor(color)}">${escaparHtml(i.linea)}</span>
                     <h3 class="text-sm font-bold text-slate-800">${escaparHtml(titulo)}</h3>
                     ${estado}
                     <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${origen.clase}"><i class="fa-solid ${origen.icono} mr-1"></i>${escaparHtml(origen.texto)}</span>
@@ -4014,19 +4042,19 @@
 
             return `
                 <div class="flex flex-wrap items-center gap-2 pr-8">
-                    <span class="text-sm font-extrabold text-white px-2.5 py-0.5 rounded-md" style="background:${color}">${escaparHtml(i.linea)}</span>
+                    <span class="text-sm font-extrabold px-2.5 py-0.5 rounded-md" style="background:${color};color:${textoSobreColor(color)}">${escaparHtml(i.linea)}</span>
                     ${i.activa
                         ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Activa</span>'
-                        : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Finalizada</span>'}
+                        : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Finalizada</span>'}
                 </div>
                 <h2 id="tituloDetalleIncidencia" class="text-lg font-bold text-slate-800 mt-2">${escaparHtml(tituloIncidencia(i))}</h2>
                 ${i.descripcion && i.descripcion.trim() !== tituloIncidencia(i)
                     ? `<p class="text-sm text-slate-700 mt-2 whitespace-pre-line">${escaparHtml(i.descripcion)}</p>` : ''}
                 <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">Inicio</dt><dd class="text-slate-800 font-semibold">${formatearFechaIncidencia(i.inicio)}</dd></div>
-                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">Última actualización</dt><dd class="text-slate-800 font-semibold">${formatearFechaIncidencia(i.ultimaActualizacion)}</dd></div>
-                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">${i.activa ? 'Activa desde hace' : 'Duró'}</dt><dd class="text-slate-800 font-semibold">${duracion}</dd></div>
-                    <div><dt class="text-slate-400 font-bold uppercase text-[10px]">Fin</dt><dd class="text-slate-800 font-semibold">${i.fin ? formatearFechaIncidencia(i.fin) : 'Sigue activa'}</dd></div>
+                    <div><dt class="text-slate-500 font-bold uppercase text-[10px]">Inicio</dt><dd class="text-slate-800 font-semibold">${formatearFechaIncidencia(i.inicio)}</dd></div>
+                    <div><dt class="text-slate-500 font-bold uppercase text-[10px]">Última actualización</dt><dd class="text-slate-800 font-semibold">${formatearFechaIncidencia(i.ultimaActualizacion)}</dd></div>
+                    <div><dt class="text-slate-500 font-bold uppercase text-[10px]">${i.activa ? 'Activa desde hace' : 'Duró'}</dt><dd class="text-slate-800 font-semibold">${duracion}</dd></div>
+                    <div><dt class="text-slate-500 font-bold uppercase text-[10px]">Fin</dt><dd class="text-slate-800 font-semibold">${i.fin ? formatearFechaIncidencia(i.fin) : 'Sigue activa'}</dd></div>
                 </dl>
                 <div class="mt-4 text-xs rounded-xl p-3 ${origen.clase}">
                     <p class="font-bold"><i class="fa-solid ${origen.icono} mr-1"></i>${escaparHtml(origen.texto)}</p>
@@ -4232,7 +4260,7 @@
 
         /** Tarjeta de "cargando" mientras el servidor calcula el análisis. */
         function tarjetaCargandoAnalisis() {
-            return `<div class="card-surface rounded-2xl p-8 text-center text-slate-400">
+            return `<div class="card-surface rounded-2xl p-8 text-center text-slate-500">
                         <i class="fa-solid fa-spinner fa-spin text-2xl text-[#E2001A] mb-2"></i><p class="text-sm">Calculando el análisis...</p></div>`;
         }
 
@@ -4363,7 +4391,7 @@
                     </div>
                     <div class="card-surface rounded-2xl p-4">
                         <p class="text-[10px] font-bold text-slate-500 uppercase">Línea más afectada</p>
-                        ${peor ? `<p class="text-2xl font-extrabold" style="color:${colorDeLinea(peor.linea)}">${escaparHtml(peor.linea)}</p>
+                        ${peor ? `<p class="inline-block px-2 rounded-lg text-xl font-extrabold" style="background:${colorDeLinea(peor.linea)};color:${textoSobreColor(colorDeLinea(peor.linea))}">${escaparHtml(peor.linea)}</p>
                                   <p class="text-[11px] text-slate-500">${numeroAnalisis(peor.observado.porcentajeTiempoAfectado)} % del tiempo con incidencias</p>`
                                : '<p class="text-sm text-slate-500 mt-1">Ninguna</p>'}
                     </div>
@@ -4387,7 +4415,7 @@
                 }
                 return `<td class="py-2 pr-3 text-right align-top"><strong>${numeroAnalisis(valor, decimales)}${unidad}</strong>${comparacion}</td>`;
             };
-            const chipLinea = l => `<td class="py-2 pr-3 align-top"><span class="inline-block px-2 py-0.5 rounded-full text-white font-bold" style="background:${colorDeLinea(l.linea)}">${escaparHtml(l.linea)}</span></td>`;
+            const chipLinea = l => `<td class="py-2 pr-3 align-top"><span class="inline-block px-2 py-0.5 rounded-full font-bold" style="background:${colorDeLinea(l.linea)};color:${textoSobreColor(colorDeLinea(l.linea))}">${escaparHtml(l.linea)}</span></td>`;
             const filas = lineas.map(l => {
                 const retraso = l.retrasoActual
                     ? `${l.retrasoActual.trenesConRetrasoDe10MinutosOMas}/${l.retrasoActual.trenesConDatos} trenes ≥10 min · media ${numeroAnalisis(l.retrasoActual.retrasoMedioMinutos)} min`
@@ -4411,7 +4439,7 @@
                 <div class="card-surface rounded-2xl p-5">
                     <h3 class="text-sm font-bold text-slate-800">Resultados observados por línea ${etiquetaTipoResultado('OBSERVADO')}</h3>
                     <p class="text-[11px] text-slate-500 mb-3">Salen de las incidencias que ha registrado la aplicación y de los retrasos que envía Renfe. De más a menos afectada.</p>
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de resultados">
                         <table class="w-full text-xs text-slate-700 min-w-[640px]">
                             <thead class="text-[10px] uppercase text-slate-500 text-left">
                                 <tr>
@@ -4450,7 +4478,7 @@
             return `<div class="card-surface rounded-2xl p-5">
                     <h3 class="text-sm font-bold text-slate-800">Estaciones afectadas ${etiquetaTipoResultado('ESTIMADO')}</h3>
                     <p class="text-[11px] text-slate-500 mb-3">Estaciones que se quedan sin alternativa. No es un dato medido. ${escaparHtml(conDatos[0].accesibilidad.supuesto || '')}</p>
-                    <div class="overflow-x-auto">
+                    <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de resultados">
                         <table class="w-full text-xs text-slate-700 min-w-[480px]">
                             <thead class="text-[10px] uppercase text-slate-500 text-left">
                                 <tr><th class="pb-2 pr-3">Línea</th><th class="pb-2 pr-3 text-right">Sin alternativa</th><th class="pb-2">Estaciones</th></tr>
@@ -4476,7 +4504,7 @@
                 const origen = ORIGENES_INCIDENCIA[i.origen] || { texto: i.origen, clase: 'bg-slate-100 text-slate-600' };
                 return `
                     <li class="flex flex-wrap items-center gap-2 py-1.5 border-t border-slate-100">
-                        <span class="px-2 py-0.5 rounded-full text-white font-bold" style="background:${colorDeLinea(i.linea)}">${escaparHtml(i.linea)}</span>
+                        <span class="px-2 py-0.5 rounded-full font-bold" style="background:${colorDeLinea(i.linea)};color:${textoSobreColor(colorDeLinea(i.linea))}">${escaparHtml(i.linea)}</span>
                         <span class="px-1.5 py-0.5 rounded ${origen.clase}">${escaparHtml(origen.texto)}</span>
                         <span class="text-slate-600">${formatearFechaIncidencia(i.inicio)} → ${i.activa ? '<strong class="text-red-700">activa</strong>' : formatearFechaIncidencia(i.fin)}</span>
                         <span class="text-slate-500 ml-auto">${numeroAnalisis(i.minutosEnPeriodo, 0)} min en el periodo</span>
@@ -4547,7 +4575,7 @@
         function renderizarZonasAnalisis() {
             const lista = document.getElementById('listaZonasAnalisis');
             lista.innerHTML = zonasAnalisis.length === 0
-                ? '<li class="text-slate-400 italic">Todavía no has añadido ninguna zona.</li>'
+                ? '<li class="text-slate-500 italic">Todavía no has añadido ninguna zona.</li>'
                 : zonasAnalisis.map((z, i) => `
                     <li class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
                         <span><i class="fa-solid fa-location-dot text-[#E2001A] mr-1"></i><strong>${escaparHtml(z.nombre)}</strong> · ${numeroAnalisis(z.radioKm)} km</span>
@@ -4580,7 +4608,7 @@
                 <div class="flex items-center gap-1.5 text-xs">
                     <input type="time" value="${f.desde}" aria-label="Inicio de la franja ${i + 1}" onchange="cambiarFranjaAnalisis(${i}, 'desde', this.value)"
                         class="flex-1 min-w-0 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
-                    <span class="text-slate-400">a</span>
+                    <span class="text-slate-500">a</span>
                     <input type="time" value="${f.hasta}" aria-label="Fin de la franja ${i + 1}" onchange="cambiarFranjaAnalisis(${i}, 'hasta', this.value)"
                         class="flex-1 min-w-0 px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
                     ${franjasAnalisis.length > 1 ? `<button type="button" onclick="quitarFranjaAnalisis(${i})" class="text-red-500 hover:text-red-700 px-1" aria-label="Quitar franja ${i + 1}"><i class="fa-solid fa-xmark"></i></button>` : ''}
@@ -4697,8 +4725,8 @@
                            (${numeroAnalisis(a.distanciaKm, 2)} km, ~${numeroAnalisis(a.tiempoAccesoMinutos, 0)} min a pie) ·
                            ${(a.estacionesEnZona || []).length} estación(es) en la zona</p>
                         <div class="flex flex-wrap gap-1 mt-1.5">${(a.lineasEnZona || []).map(l =>
-                            `<span class="px-1.5 py-0.5 rounded-full text-white text-[10px] font-bold" style="background:${colorDeLinea(l)}">${escaparHtml(l)}</span>`).join('')}</div>
-                        <div class="overflow-x-auto mt-3">
+                            `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold" style="background:${colorDeLinea(l)};color:${textoSobreColor(colorDeLinea(l))}">${escaparHtml(l)}</span>`).join('')}</div>
+                        <div class="overflow-x-auto mt-3" tabindex="0" role="region" aria-label="Tabla de resultados">
                             <table class="w-full text-xs text-slate-700 min-w-[560px]">
                                 <thead class="text-[10px] uppercase text-slate-500 text-left">
                                     <tr><th class="pb-1.5 pr-3">Franja</th><th class="pb-1.5 pr-3 text-right">Trenes/h</th><th class="pb-1.5 pr-3">Mejor estación</th>
@@ -4798,7 +4826,7 @@
 
             const cuerpoTabla = filas.length === 0
                 ? `<p class="text-xs text-slate-500">No hay datos para los filtros seleccionados.</p>`
-                : `<div class="overflow-x-auto">
+                : `<div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de resultados">
                     <table class="w-full text-xs text-slate-700 min-w-[520px]">
                         <thead class="text-[10px] uppercase text-slate-500 text-left">
                             <tr>
@@ -4984,7 +5012,7 @@
                 trazos += `<polyline points="${inicio}${xs.map(x => `${x},${y}`).join(' ')}" fill="none" stroke="${data.color}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"></polyline>`;
                 estacionesSvg += rama.map((e, i) => estacionDetalleSvg(e, xs[i], y, arriba(i), data.color)).join('');
                 const xNombre = xs[xs.length - 1] + 30;
-                trazos += `<g class="detail-branch"><rect x="${xNombre}" y="${y - 12}" width="46" height="24" rx="12" fill="${data.color}"></rect><text x="${xNombre + 23}" y="${y + 5}" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">${escaparHtml(ramales[j].nombre)}</text></g>`;
+                trazos += `<g class="detail-branch"><rect x="${xNombre}" y="${y - 12}" width="46" height="24" rx="12" fill="${data.color}"></rect><text x="${xNombre + 23}" y="${y + 5}" text-anchor="middle" font-size="13" font-weight="700" fill="${textoSobreColor(data.color)}">${escaparHtml(ramales[j].nombre)}</text></g>`;
             });
 
             svg.setAttribute('viewBox', `0 0 ${ancho} ${alto}`);
