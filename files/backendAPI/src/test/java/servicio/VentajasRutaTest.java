@@ -99,8 +99,8 @@ class VentajasRutaTest {
     void enCasoDeEmpateVaPrimeroLaQueLlegaAntes() {
         Ruta tarde = ruta(1.70, tren(A, C, C1, 20, 40));
         Ruta pronto = ruta(1.70, tren(A, C, C2, 0, 30));
-        assertEquals(List.of(pronto, tarde), comparador.ordenarRutas(List.of(tarde, pronto), ComparadoresRuta.POR_PRECIO));
-        assertEquals(List.of(pronto, tarde), comparador.ordenarRutas(List.of(tarde, pronto), ComparadoresRuta.POR_TRANSBORDOS));
+        assertEquals(List.of(pronto, tarde), comparador.ordenarRutas(List.of(tarde, pronto), ComparadoresRuta.para("precio", false)));
+        assertEquals(List.of(pronto, tarde), comparador.ordenarRutas(List.of(tarde, pronto), ComparadoresRuta.para("transbordos", false)));
     }
 
     private static Tramo tren(Estacion de, Estacion a, Linea linea, int salidaMin, int llegadaMin) {

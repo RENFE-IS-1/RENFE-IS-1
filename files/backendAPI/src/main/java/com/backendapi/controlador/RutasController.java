@@ -366,13 +366,8 @@ public class RutasController {
         LocalDateTime ultimaDescarga = consultaLlegadas.horaUltimaDescargaTiempoReal();
         encontradas.forEach(r -> r.setUltimaActualizacionTiempoReal(ultimaDescarga));
 
-        Comparator<Ruta> comp = switch (criterio.toLowerCase()) {
-            case "precio" -> ComparadoresRuta.POR_PRECIO;
-            case "transbordos" -> ComparadoresRuta.POR_TRANSBORDOS;
-            // US-011, criterios 3 y 4: el orden por tiempo depende de si se pide hora de salida o de llegada
-            default -> "llegada".equalsIgnoreCase(modo)
-                    ? ComparadoresRuta.POR_SALIDA_MAS_TARDIA : ComparadoresRuta.POR_LLEGADA;
-        };
+        // US-011, criterios 3 y 4: con «tiempo», por hora de llegada (salir) o de salida más tardía (llegar)
+        Comparator<Ruta> comp = ComparadoresRuta.para(criterio, "llegada".equalsIgnoreCase(modo));
 
         comparadorRutas.marcarVentajas(encontradas);
         return comparadorRutas.ordenarRutas(encontradas, comp);

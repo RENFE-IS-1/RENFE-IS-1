@@ -400,8 +400,13 @@
                     <form onsubmit="event.preventDefault(); buscarLlegadas();" class="space-y-4">
                         <div>
                             <label for="estacionLlegadas" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Nombre o ID de Estación</label>
-                            <input type="text" id="estacionLlegadas" value="Atocha" required
-                                class="w-full px-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]">
+                            <div class="relative">
+                                <input type="text" id="estacionLlegadas" value="Atocha" required autocomplete="off" role="combobox"
+                                    aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="estacionLlegadasSugerencias"
+                                    class="w-full px-4 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#E2001A]/30 focus:border-[#E2001A]">
+                                <div id="estacionLlegadasSugerencias" role="listbox" aria-label="Sugerencias de estación para las llegadas"
+                                    class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
+                            </div>
                         </div>
 
                         <div>
@@ -472,8 +477,12 @@
                     <span id="mapaEstadoTrenes" class="mapa-estado-trenes" role="status" aria-live="polite" hidden></span>
                 </div>
                 <div class="mapa-barra">
-                    <input type="search" id="mapaBuscarEstacion" list="mapaListaEstaciones" placeholder="Buscar estación en el mapa..." aria-label="Buscar estación en el mapa" autocomplete="off">
-                    <datalist id="mapaListaEstaciones"></datalist>
+                    <div class="mapa-buscador-wrap">
+                        <input type="text" id="mapaBuscarEstacion" placeholder="Buscar estación en el mapa..." aria-label="Buscar estación en el mapa" autocomplete="off"
+                            role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="mapaBuscarEstacionSugerencias">
+                        <div id="mapaBuscarEstacionSugerencias" role="listbox" aria-label="Sugerencias de estación en el mapa"
+                            class="hidden absolute z-30 top-full left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"></div>
+                    </div>
                     <div id="mapaFiltros" class="mapa-filtros" role="group" aria-label="Líneas visibles en el mapa"></div>
                     <p id="mapaLineasSinTrenes" class="mapa-lineas-sin-trenes" role="status" aria-live="polite" hidden></p>
                 </div>
@@ -1820,27 +1829,37 @@
         }
 
         function prepararSugerenciasRuta() {
-            ['origen', 'destino'].forEach(campo => {
-                const entrada = document.getElementById(campo);
-                const lista = document.getElementById(`${campo}Sugerencias`);
-                if (!entrada || !lista) return;
-                const estado = { temporizador: null, peticion: null, elementos: [], indiceActivo: -1, enfocada: false };
+            ['origen', 'destino'].forEach(campo => activarSugerenciasEstacion(campo));
+            // US-020, criterio 7: el mismo buscador con sugerencias sirve también para las llegadas.
+            activarSugerenciasEstacion('estacionLlegadas', { alElegir: () => buscarLlegadas() });
+        }
 
-                entrada.addEventListener('input', () => cargarSugerenciasRuta(entrada, lista, estado));
-                entrada.addEventListener('focus', () => {
-                    estado.enfocada = true;
-                    if (entrada.value.trim().length >= 2) cargarSugerenciasRuta(entrada, lista, estado);
-                });
-                entrada.addEventListener('blur', () => {
-                    estado.enfocada = false;
-                    clearTimeout(estado.temporizador);
-                    estado.peticion?.abort();
-                    setTimeout(() => {
-                        if (!estado.enfocada) cerrarSugerenciasRuta(entrada, lista, estado);
-                    }, 120);
-                });
-                entrada.addEventListener('keydown', evento => manejarTeclasSugerenciasRuta(evento, entrada, lista, estado));
+        /**
+         * US-020: buscador de estaciones con sugerencias (a partir de 2 letras, como máximo 8, con ratón,
+         * dedo o teclado). Lo usan origen, destino, llegadas y el mapa. Por defecto pide las estaciones al
+         * servidor; el mapa pasa su propia función `obtener` porque busca entre las estaciones que dibuja.
+         * `alElegir` se llama con la estación elegida, después de escribir su nombre en el campo.
+         */
+        function activarSugerenciasEstacion(campo, { obtener = null, alElegir = null } = {}) {
+            const entrada = document.getElementById(campo);
+            const lista = document.getElementById(`${campo}Sugerencias`);
+            if (!entrada || !lista) return;
+            const estado = { temporizador: null, peticion: null, elementos: [], indiceActivo: -1, enfocada: false, obtener, alElegir };
+
+            entrada.addEventListener('input', () => cargarSugerenciasRuta(entrada, lista, estado));
+            entrada.addEventListener('focus', () => {
+                estado.enfocada = true;
+                if (entrada.value.trim().length >= 2) cargarSugerenciasRuta(entrada, lista, estado);
             });
+            entrada.addEventListener('blur', () => {
+                estado.enfocada = false;
+                clearTimeout(estado.temporizador);
+                estado.peticion?.abort();
+                setTimeout(() => {
+                    if (!estado.enfocada) cerrarSugerenciasRuta(entrada, lista, estado);
+                }, 120);
+            });
+            entrada.addEventListener('keydown', evento => manejarTeclasSugerenciasRuta(evento, entrada, lista, estado));
         }
 
         function cargarSugerenciasRuta(entrada, lista, estado) {
@@ -1870,9 +1889,14 @@
                 const peticion = new AbortController();
                 estado.peticion = peticion;
                 try {
-                    const respuesta = await fetch(`/api/estaciones?nombre=${encodeURIComponent(consulta)}`, { signal: peticion.signal });
-                    if (!respuesta.ok) throw new Error('No se pudieron cargar las estaciones.');
-                    const estaciones = await respuesta.json();
+                    let estaciones;
+                    if (estado.obtener) {
+                        estaciones = await estado.obtener(consulta);
+                    } else {
+                        const respuesta = await fetch(`/api/estaciones?nombre=${encodeURIComponent(consulta)}`, { signal: peticion.signal });
+                        if (!respuesta.ok) throw new Error('No se pudieron cargar las estaciones.');
+                        estaciones = await respuesta.json();
+                    }
                     if (!estado.enfocada || entrada.value.trim() !== consulta) return;
                     mostrarSugerenciasRuta(entrada, lista, estado, estaciones, consulta);
                 } catch (error) {
@@ -1967,6 +1991,7 @@
         function seleccionarSugerenciaRuta(entrada, lista, estado, estacion) {
             entrada.value = estacion.nombre;
             cerrarSugerenciasRuta(entrada, lista, estado);
+            estado.alElegir?.(estacion);
         }
 
         function cerrarSugerenciasRuta(entrada, lista, estado) {
@@ -3219,25 +3244,19 @@
             if (otro.value.trim()) buscarRutas(); else otro.focus();
         }
 
+        // US-023, criterio 4, y US-020, criterio 7: el buscador del mapa es el mismo buscador con
+        // sugerencias del resto de la app (misma búsqueda del servidor, con erratas de una letra),
+        // pero solo ofrece las estaciones que están dibujadas en el mapa.
         function prepararBuscadorMapa() {
             const entrada = document.getElementById('mapaBuscarEstacion');
-            const lista = document.getElementById('mapaListaEstaciones');
-            const estaciones = [...mapaVista.estaciones.values()].sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'es'));
-            lista.innerHTML = '';
-            estaciones.forEach(e => { const o = document.createElement('option'); o.value = e.rotulo; lista.appendChild(o); });
-            const buscar = soloExacta => {
-                const q = sinTildes(entrada.value);
-                if (!q) return;
-                let e = estaciones.find(x => sinTildes(x.rotulo) === q || sinTildes(x.nombre) === q);
-                if (!e && !soloExacta) {
-                    const candidatas = estaciones.filter(x => sinTildes(x.rotulo).includes(q));
-                    e = candidatas.find(x => sinTildes(x.rotulo).startsWith(q)) || candidatas[0];
-                }
-                if (e) { seleccionarEstacionMapa(e.id, true); entrada.value = e.rotulo; }
+            const obtener = async consulta => {
+                const respuesta = await fetch(`/api/estaciones?nombre=${encodeURIComponent(consulta)}`);
+                if (!respuesta.ok) throw new Error('No se pudieron cargar las estaciones.');
+                return (await respuesta.json()).filter(e => mapaVista.estaciones.has(e.id));
             };
-            entrada.addEventListener('change', () => buscar(false));
-            entrada.addEventListener('input', () => buscar(true));
-            entrada.addEventListener('search', () => { if (!entrada.value) cerrarFichaEstacion(); });
+            activarSugerenciasEstacion('mapaBuscarEstacion', { obtener, alElegir: e => seleccionarEstacionMapa(e.id, true) });
+            // Al vaciar el campo se cierra la ficha de la estación que estaba seleccionada.
+            entrada.addEventListener('input', () => { if (!entrada.value.trim()) cerrarFichaEstacion(); });
         }
 
         function renderFiltrosMapa() {
