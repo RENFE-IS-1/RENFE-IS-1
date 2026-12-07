@@ -5,10 +5,21 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 public class GtfsRtJsonDto {
+    private Header header;
     private List<Entity> entity;
 
+    public Header getHeader() { return header; }
+    public void setHeader(Header header) { this.header = header; }
     public List<Entity> getEntity() { return entity; }
     public void setEntity(List<Entity> entity) { this.entity = entity; }
+
+    /** Cabecera del feed: momento (segundos desde 1970) en que Renfe generó los datos (TT-003.6). */
+    public static class Header {
+        private Long timestamp;
+
+        public Long getTimestamp() { return timestamp; }
+        public void setTimestamp(Long timestamp) { this.timestamp = timestamp; }
+    }
 
     public static class Entity {
         private String id;
@@ -46,6 +57,11 @@ public class GtfsRtJsonDto {
     public static class VehiclePosition {
         private Trip trip;
         private Position position;
+        /** Momento (segundos desde 1970) en que se tomó esta posición (TT-003.6). */
+        private Long timestamp;
+
+        public Long getTimestamp() { return timestamp; }
+        public void setTimestamp(Long timestamp) { this.timestamp = timestamp; }
 
         public Trip getTrip() { return trip; }
         public void setTrip(Trip trip) { this.trip = trip; }

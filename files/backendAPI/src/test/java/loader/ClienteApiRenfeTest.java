@@ -56,6 +56,33 @@ class ClienteApiRenfeTest {
         fixture.servidor.verify();
     }
 
+    /** TT-003.6: la hora de los datos es la que manda Renfe (como texto, igual que su feed real). */
+    @Test
+    void guardaLaHoraDeLosDatosQueMandaRenfe() {
+        ClienteConServidor fixture = crearCliente();
+        String feed = """
+                {"header":{"gtfsRealtimeVersion":"2.0","timestamp":"1796661104"},
+                 "entity":[
+                  {"id":"a","vehicle":{"trip":{"tripId":"T1"},"position":{"latitude":40.4,"longitude":-3.7},"timestamp":"1796661101"}},
+                  {"id":"b","vehicle":{"trip":{"tripId":"T2"},"position":{"latitude":40.5,"longitude":-3.6},"timestamp":"1796661050"}}
+                ]}
+                """;
+        fixture.servidor.expect(requestTo(URL_POSICIONES)).andRespond(withSuccess(feed, MediaType.APPLICATION_JSON));
+        fixture.servidor.expect(requestTo(URL_POSICIONES))
+                .andRespond(withSuccess("{\"header\":{\"timestamp\":\"1796661200\"},\"entity\":[]}", MediaType.APPLICATION_JSON));
+        fixture.servidor.expect(requestTo(URL_POSICIONES)).andRespond(withServerError());
+
+        assertTrue(fixture.cliente.actualizarPosiciones(new RedTransporte()));
+        assertEquals(java.time.Instant.ofEpochSecond(1796661101L), fixture.cliente.getHoraDatosPosiciones(),
+                "La posición más reciente de los trenes");
+        assertTrue(fixture.cliente.actualizarPosiciones(new RedTransporte()));
+        assertEquals(java.time.Instant.ofEpochSecond(1796661200L), fixture.cliente.getHoraDatosPosiciones(),
+                "Sin trenes, la de la cabecera");
+        assertFalse(fixture.cliente.actualizarPosiciones(new RedTransporte()));
+        assertNull(fixture.cliente.getHoraDatosPosiciones());
+        fixture.servidor.verify();
+    }
+
     @Test
     void feedVacioEsValidoYEliminaLaListaAnterior() {
         ClienteConServidor fixture = crearCliente();

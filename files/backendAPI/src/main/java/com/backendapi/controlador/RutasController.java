@@ -164,11 +164,16 @@ public class RutasController {
 
         long ultimaDescargaMs = actualizadorTiempoReal != null ? actualizadorTiempoReal.getUltimaDescargaPosicionesMs() : -1;
         boolean conDatos = ultimaDescargaMs >= 0;
+        // TT-003.6: la hora que se enseña es la de los datos según Renfe; solo si Renfe no la manda,
+        // la de la descarga. Así un feed que Renfe no renueva se marca como antiguo aunque se descargue.
+        java.time.Instant horaDatos = conDatos ? actualizadorTiempoReal.getHoraDatosPosiciones() : null;
+        long horaMs = horaDatos != null ? horaDatos.toEpochMilli() : ultimaDescargaMs;
 
         java.util.Map<String, Object> respuesta = new java.util.LinkedHashMap<>();
         respuesta.put("disponible", actualizadorTiempoReal != null);
-        respuesta.put("actualizado", conDatos ? java.time.Instant.ofEpochMilli(ultimaDescargaMs).toString() : null);
-        respuesta.put("obsoleto", conDatos && System.currentTimeMillis() - ultimaDescargaMs > MS_DATOS_ANTIGUOS);
+        respuesta.put("actualizado", conDatos ? java.time.Instant.ofEpochMilli(horaMs).toString() : null);
+        respuesta.put("descargado", conDatos ? java.time.Instant.ofEpochMilli(ultimaDescargaMs).toString() : null);
+        respuesta.put("obsoleto", conDatos && System.currentTimeMillis() - horaMs > MS_DATOS_ANTIGUOS);
         respuesta.put("trenes", trenes);
         return respuesta;
     }

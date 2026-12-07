@@ -120,6 +120,11 @@ public class ActualizadorTiempoReal {
         return ultimaDescargaPosicionesMs;
     }
 
+    /** Hora a la que Renfe tomó las últimas posiciones, o null si no la manda (TT-003.6). */
+    public java.time.Instant getHoraDatosPosiciones() {
+        return cliente.getHoraDatosPosiciones();
+    }
+
     /** Devuelve las posiciones de trenes delegando en el cliente de Renfe */
     public List<GtfsRtJsonDto.VehiclePosition> getPosicionesEnVivo() {
         return cliente.getPosicionesEnVivo();
