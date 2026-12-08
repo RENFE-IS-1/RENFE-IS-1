@@ -48,15 +48,14 @@ Además de con `mvnw.cmd spring-boot:run`, se puede arrancar desde Eclipse:
 3. Cuando la consola diga `Started BackendApiApplication`, abrir http://localhost:8080/swagger-ui.html para probar los endpoints.
 4. Para usar la web pensada para el usuario, abrir http://localhost:8080/ en su lugar.
 
-Todo el código está en `files/backendAPI/src/main/java` (`modelo`, `consultas`, `servicio`, etc.). La versión antigua de terminal (`files/Java`) se ha quitado del repositorio; se puede recuperar desde la etiqueta `version-terminal`. El diagrama de clases actual está en `diagrama-uml.pdf`.
+Todo el código está en `files/backendAPI/src/main/java` (`modelo`, `consultas`, `servicio`, etc.). La versión antigua de terminal (`files/Java`) se ha quitado del repositorio; se puede recuperar desde la etiqueta `version-terminal`. El diagrama de clases actual está en la wiki: [diagrama-uml.pdf](https://raw.githubusercontent.com/wiki/RENFE-IS-1/RENFE-IS-1/diagrama-uml.pdf).
 
 ## Estructura del proyecto
 * `files/backendAPI/src/main/java`: código fuente de la aplicación (API REST con Spring Boot).
 * `files/backendAPI/src/main/resources/static`: web (`index.html`) y mapa de Cercanías.
 * `files/backendAPI/src/test`: pruebas JUnit.
 * `files/backendAPI/data`: base de datos local y horarios GTFS que descarga la app (`gtfs_descargado/`); no se suben al repositorio.
-* `diagrama-uml.pdf`: diagrama de clases.
-* La documentación del proyecto (historias, sprints, riesgos y memoria) está en la [wiki](https://github.com/RENFE-IS-1/RENFE-IS-1/wiki).
+* La documentación del proyecto (historias, sprints, riesgos, memoria y diagrama de clases) está en la [wiki](https://github.com/RENFE-IS-1/RENFE-IS-1/wiki).
 
 ## Origen de los datos
 Los horarios y los datos en tiempo real proceden de los datos abiertos de Renfe ([Renfe Data](https://data.renfe.com)), publicados con licencia [Creative Commons Reconocimiento 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/deed.es). Más detalle en la página [Fuentes de datos](https://github.com/RENFE-IS-1/RENFE-IS-1/wiki/fuentes_de_datos) de la wiki.
